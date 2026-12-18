@@ -95,6 +95,81 @@ function finishCabin(game,state){
   }
  })
 }
+// Exterior treatment wraps the stock probe shader. The first-person
+// materials below are separate and use the exact same rain and wiper clock.
+function finishWindows(game){
+ for(const name of ['Backlight','Windshield','Glass']){
+  const m=game.mats[name]
+  if(!m)continue
+  const side=name==='Glass',screen=name==='Windshield'
+  const before=m.onBeforeCompile,key=m.customProgramCacheKey()
+  m.customProgramCacheKey=()=>key+'-wet-panes-v10'
+  m.metalness=side?.074:.039
+  m.roughness=side?.094:.075
+  m.onBeforeCompile=(s,r)=>{
+   before.call(m,s,r)
+   Object.assign(s.uniforms,game.weather.glass)
+   if(!s.vertexShader.includes('varying vec3 localP;')){
+    s.vertexShader='varying vec3 localP;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n localP=position;')
+    s.fragmentShader='varying vec3 localP;\n'+s.fragmentShader
+   }
+   const water=s.fragmentShader.includes('uniform float windowDrop;')?droplets.replace(',windowDrop,',','):droplets
+   s.fragmentShader=s.fragmentShader.replace('varying vec3 localP;',`
+    varying vec3 localP;
+    float speck(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
+    ${water}
+   `).replace('#include <opaque_fragment>',`
+    float glassCos=clamp(abs(dot(normalize(vViewPosition),nonPerturbedNormal)),.0,1.);
+    float glassEdge=1.-glassCos;
+    float glassF=glassEdge*glassEdge*glassEdge*glassEdge;
+    // A longer optical path at grazing angles attenuates red more than green.
+    vec3 paneTint=vec3(.895,.99,.97)-glassEdge*vec3(.118,.06,.073);
+    outgoingLight*=mix(paneTint,vec3(1.),glassF);
+    diffuseColor.a=mix(diffuseColor.a*${screen?'.75':side?'.83':'.91'},.884,glassF);
+    if(rain>.018){
+     vec2 beadUV=${side?'localP.zy':'vec2(localP.x,localP.y*1.52)'};
+     float fine=1.-smoothstep(.004,.020,length(fwidth(beadUV)));
+     vec3 beads=waterFilm(beadUV,${screen?'true':'false'})*fine;
+     outgoingLight*=1.-beads.y*.23;
+     outgoingLight+=vec3(.35,.44,.49)*beads.x*(.52+.48*glassCos);
+     diffuseColor.a=min(.95,diffuseColor.a+.19*beads.z);
+    }
+    #include <opaque_fragment>`)
+  }
+ }
+}
+// A softly rounded chassis occludes more sky than a narrow oval. The tyres
+// use their own tighter contact patch, with a second broad falloff. Bake
+// both masks at startup, reusing the existing shadow planes and draw calls.
+function footprint(game){
+ function render(c,w,h,tyre){
+  const ctx=c.getContext('2d'),image=ctx.createImageData(c.width,c.height)
+  for(let y=0,i=0;y<c.height;y++){
+   const z=Math.abs(((y+.5)/c.height-.5)*h)
+   for(let x=0;x<c.width;x++,i+=4){
+    const u=Math.abs(((x+.5)/c.width-.5)*w)
+    const radius=tyre?.045:.24
+    const a=u-(tyre?.078:.705)+radius,b=z-(tyre?.094:1.783)+radius
+    const d=Math.hypot(Math.max(0,a),Math.max(0,b))+Math.min(0,Math.max(a,b))-radius
+    const soft=(span,offset=0)=>{
+     const f=Math.max(0,Math.min(1,.5+.5*(d-offset)/span))
+     return 1-f*f*(3-2*f)
+    }
+    const alpha=tyre?.69*soft(.078,.008)+.31*soft(.195,.020):
+      .51*soft(.336,.055)+.33*soft(.686,.096)+.065*soft(.225,-.16)
+    image.data[i]=5;image.data[i+1]=6;image.data[i+2]=8;image.data[i+3]=255*alpha
+   }
+  }
+  ctx.putImageData(image,0,0)
+ }
+ const map=game.ao.material.map
+ render(map.image,3.13,6.12,false);map.needsUpdate=true
+ const wheel=document.createElement('canvas')
+ wheel.width=64;wheel.height=112;render(wheel,.61,1.12,true)
+ const m=game.ao.material.clone()
+ m.map=new T.CanvasTexture(wheel);m.opacity=.968
+ for(const o of game.contacts)o.material=m
+}
 // A virtual eye behind each pane renders only the cabin. The projection is
 // independent of head rotation. Correct the ray locally for curved glass.
 export function makePane(id){
@@ -172,6 +247,8 @@ export class Glazing{
  constructor(game){
   this.state={sunLocal:param(new V()),entry:param(new V(1,1,1)),cold:game.uniforms.day,cabinInverse:param(new T.Matrix4())}
   finishCabin(game,this.state)
+  finishWindows(game)
+  footprint(game)
   game.light.layers.enable(4);game.fill.layers.enable(4)
   this.amount=param(1)
   this.panes=windows.map((w,i)=>makePane(i))
@@ -191,6 +268,12 @@ export class Glazing{
  }
  prepare(game,dt){
   const {body,light,world,clock,car,cfg}=game
+  for(let i=0;i<4;i++){
+   const shadow=game.contacts[i],wheel=car.wheels[i]
+   if(i<2)shadow.rotation.y=-car.steer
+   const target=wheel.dy<-.169&&wheel.force===0?.12:.78+.22*Math.min(2,wheel.force/2700)
+   shadow.scale.z+=(target-shadow.scale.z)*(1-Math.exp(-18*dt))
+  }
   body.updateMatrixWorld()
   const inv=this.state.cabinInverse.value.copy(body.matrixWorld).invert()
   this.state.sunLocal.value.subVectors(light.position,body.position).transformDirection(inv)
