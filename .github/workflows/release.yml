@@ -51,7 +51,7 @@ jobs:
             echo "This version already exists. Refusing to overwrite."
             exit 1
           fi
-          gh release create "$TAG" --target "$TESTED" --title "Террикон 10.0 — Дороги Донбасса" --notes-file notes.md --draft Terrikon-v10-game.zip Terrikon-v10-source.zip SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Террикон 10.0 — Дороги Донбасса" --notes-file notes.md --draft Terrikon-v10-game.zip Terrikon-v10-source.zip SHA256SUMS.txt
           for file in Terrikon-v10-game.zip Terrikon-v10-source.zip SHA256SUMS.txt; do
             want="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
             have=$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name==\"$file\") | .digest")
@@ -59,6 +59,7 @@ jobs:
               gh release download "$TAG" --pattern "$file" -D verify
               cmp "$file" "verify/$file"
             else
+              echo "$file  $have"
               test "$want" = "$have"
             fi
           done
