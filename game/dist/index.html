@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>Террикон — Дороги Донбасса</title>
+<meta name="theme-color" content="#111313">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff631e' d='M9 4H15L7 28H1ZM17 4H23L15 28H9ZM25 4H31L23 28H17Z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script>window.url=name=>window.files?.['assets/'+name]||'assets/'+name</script>
+</head><body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="pauseIcon" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.8"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><path d="M2 8q0-2 2-2h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2z"/><circle cx="12" cy="12.7" r="4"/></symbol>
+<symbol id="wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2.1"/><path d="M2.4 9.5q9.6-4 19.2 0M2.4 11q8.1-.1 8.1 10.6M21.6 11q-8.1-.1-8.1 10.6"/></symbol>
+<symbol id="map" viewBox="0 0 24 24"><path d="M5 16s-3-3.4-3-5.2a3 3 0 1 1 6 0C8 12.6 5 16 5 16Zm13-5s-3.8-4-3.8-6.1a3.8 3.8 0 1 1 7.6 0C21.8 7 18 11 18 11ZM5 19h11a2.8 2.8 0 0 0 0-5.6h-3M5 10.7h.01M18 5h.01"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><path d="m9.5 4 .7-2h3.6l.8 2.1 2.2 1.2 2.4-.3 1.9 3.3-1.6 2v3.4l1.6 2-1.9 3.3-2.5-.3-2.1 1.2-.8 2.1h-3.6l-.8-2.1-2.1-1.2-2.5.3-1.9-3.3 1.6-2v-3.4l-1.6-2L4.8 5l2.4.3z"/><circle cx="12" cy="12" r="3.3"/></symbol>
+<symbol id="pad" viewBox="0 0 24 24"><path d="M7.5 5.2c-3.7 0-4.9 3.1-5.6 7.6-.6 3.1-.9 6.4 1.5 6.4 2.2 0 3.7-4.1 5.9-4.1h5.4c2.2 0 3.7 4.1 5.9 4.1 2.4 0 2.1-3.3 1.5-6.4-.7-4.5-1.9-7.6-5.6-7.6zM6 10.4h4m-2-2v4m7.6-1.1h.1m2.4-2.6h.1"/></symbol>
+<symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></symbol>
+<symbol id="quiet" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+<symbol id="sunset" viewBox="0 0 24 24"><path d="M3 16h18M6 20h12M6.5 16a5.5 5.5 0 0 1 11 0M12 3v4M3.3 7l2.4 2.4M21 7l-2.6 2.4M2 12h1m18 0h1"/></symbol>
+<symbol id="cloud" viewBox="0 0 24 24"><path d="M17 18a5 5 0 1 0 .4-10A7 7 0 0 0 4.2 10a4 4 0 0 0 1.8 8z"/></symbol>
+<symbol id="closeIcon" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+</svg>
+<canvas id="screen"></canvas>
+<div id="glass" hidden></div>
+<section id="hud" hidden>
+ <div id="routeTitle"></div><div class="topkeys"><kbd>H</kbd> Интерфейс <kbd>C</kbd> Камера <kbd>Esc</kbd> Пауза</div>
+ <div id="nav"><canvas width="380" height="380" id="radar"></canvas><div id="trip"></div></div>
+ <div id="dial"><div><strong id="speed">000</strong> <b id="gearNo">1</b></div><div id="rpmBand"><i></i></div><div class="info"><span id="surface"></span><span>км/ч</span></div></div>
+</section>
+<div id="touch" hidden>
+ <div class="touch-top">
+  <button data-action="KeyC" aria-label="Сменить камеру"><svg><use href="#camera"/></svg></button>
+  <button data-action="Escape" aria-label="Пауза"><svg><use href="#pauseIcon"/></svg></button>
+ </div>
+ <button data-hold="steer" id="steering" aria-label="Руль"><svg><use href="#wheel"/></svg></button>
+ <div class="pedals">
+  <div class="tools">
+   <button data-hold="reverse" aria-label="Задний ход">R</button>
+   <button data-hold="hand" aria-label="Ручник">Ручник</button>
+  </div>
+  <button data-hold="brake" aria-label="Тормоз"><i></i>Тормоз</button>
+  <button data-hold="gas" aria-label="Газ"><i></i>Газ</button>
+ </div>
+</div>
+<main id="home">
+ <div class="cover"></div>
+ <header><button id="mute" aria-label="Звук" title="Включить или выключить звук"><svg><use href="#sound"/></svg></button><button id="full" aria-label="Полный экран" title="Полный экран"><svg><use href="#expand"/></svg></button></header>
+ <section class="menu">
+  <div class="eyebrow"><i></i>Дороги Донбасса</div>
+  <h1>Террикон</h1>
+  <nav id="choices">
+   <button class="chosen" id="start"><svg><use href="#wheel"/></svg>Бесконечная поездка</button>
+   <button id="real"><svg><use href="#map"/></svg>Реальный маршрут</button>
+   <button id="district"><svg><use href="#pin"/></svg>Выбрать район</button>
+   <button id="options"><svg><use href="#gear"/></svg>Настройки</button>
+   <button id="help"><svg><use href="#pad"/></svg>Управление</button>
+  </nav>
+ </section>
+ <footer><div class="keys"><kbd>↑</kbd><kbd>↓</kbd> Выбор <kbd>Enter</kbd> Подтвердить</div>
+  <button id="weather" title="Сменить освещение"><svg><use href="#sunset"/></svg><span>Мокрый закат</span><svg><use href="#chev"/></svg></button>
+ </footer>
+</main>
+<section id="veil" hidden>
+ <div class="panel">
+  <div class="bar"><h2 id="heading"></h2><button id="close" aria-label="Закрыть"><svg><use href="#closeIcon"/></svg></button></div>
+  <div id="page"></div>
+ </div>
+</section>
+<div id="busy" hidden><div class="eyebrow"><i></i><span>Загрузка дороги</span></div></div>
+<div id="toast" hidden></div>
+<script type="module" src="main.js"></script>
+</body></html>

@@ -1,0 +1,61 @@
+const {chromium}=require('playwright')
+const {writeFileSync,readFileSync}=require('fs')
+const assert=require('node:assert/strict')
+const wd=process.env.QA_DIR||'/workspace/work/'
+;(async()=>{
+let browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',headless:true,args:['--enable-unsafe-swiftshader']})
+let report={},errors=[]
+try{
+let ctx=await browser.newContext({viewport:{width:1024,height:576},offline:true,acceptDownloads:true})
+let p=await ctx.newPage()
+p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack.slice(0,600))})
+p.on('console',m=>{if(m.type()==='error'){errors.push(m.text().slice(-800));console.log(m.text().slice(-1400))}})
+await p.evaluate(()=>location.hash='test')
+await require('./offline-loader.cjs')(p,readFileSync(wd+'Террикон.html','utf-8'))
+await p.waitForFunction(()=>window.test);await p.evaluate(()=>test.manual=true)
+const screen=name=>p.screenshot({path:wd+name+'.png',timeout:70000})
+const shot=async(name)=>{
+ let raw=await p.evaluate(()=>{let g=test.game;g.draw(1/60);return g.canvas.toDataURL('image/png').split(',')[1]})
+ writeFileSync(wd+name+'.png',Buffer.from(raw,'base64'));console.log(name)
+}
+await p.click('#options')
+await p.selectOption('#f-high','ultra')
+await p.uncheck('#f-hud')
+await p.click('#apply')
+await p.click('#start')
+await p.waitForFunction(()=>window.test.game?.car&&document.getElementById('home').hidden,{},{timeout:190000})
+console.log('started',await p.evaluate(()=>{let g=test.game;return [g.film.supported,g.film.scene?.samples,g.canvas.width,g.canvas.height,g.ren.info.programs.length]}))
+assert(!await p.isVisible('#hud'))
+assert(!await p.$('#drone'))
+await p.keyboard.press('h');await p.evaluate(()=>test.refresh())
+assert(await p.isVisible('#hud'));await screen('withHUD')
+await p.keyboard.press('Escape');await p.click('#hudSwitch')
+assert(!await p.isVisible('#hud'))
+await p.waitForTimeout(800)
+await p.evaluate(()=>{let g=test.game;g.clock+=1})
+await shot('startV4')
+await p.evaluate(()=>{let g=test.game;g.orbit=.51;g.tilt=-.235;g.clock+=1})
+await shot('sunV4')
+await p.evaluate(async()=>{let g=test.game;g.cfg.day=true;await g.atmosphere();g.orbit=0;g.tilt=0;g.clock+=1})
+await shot('dayV4')
+await p.evaluate(()=>{let g=test.game;g.view=1;g.clock+=1})
+await shot('insideV4')
+await p.evaluate(()=>{let g=test.game;g.view=0;g.clock+=1;g.orbit=2.5;g.zoom=.71;g.tilt=-.15})
+await shot('frontV4')
+await p.evaluate(()=>{let g=test.game;g.view=0;g.orbit=1.57;g.car.reset({x:1.75,z:-17.8,a:0});g.follow=0;g.zoom=-.15;g.tilt=-.09;g.clock+=1;g.world.update(g.car.x,g.car.z,true,true)})
+await shot('stopV4')
+await p.evaluate(async()=>{
+ const g=test.game,c=g.car
+ g.cfg.day=false;await g.atmosphere()
+ g.view=0;g.orbit=.49;g.zoom=.1;g.tilt=-.18
+ c.reset(g.roads.start());g.follow=0;g.events.reset()
+ for(let n=0;n<550;n++){c.tick({gas:1});g.clock+=1/120;if(n%4===0)g.spray.update(g)}
+ g.world.update(c.x,c.z,true,true)
+})
+await shot('movingV4')
+console.log('speed, particles',await p.evaluate(()=>[test.game.car.speed,test.game.spray.mesh.geometry.drawRange.count]))
+assert(await p.evaluate(()=>test.game.spray.mesh.geometry.drawRange.count>0))
+assert.deepEqual(errors,[])
+console.log('passed')
+}finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exit(1)})

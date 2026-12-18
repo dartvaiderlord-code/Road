@@ -1,0 +1,19 @@
+Исторический атлас дорог Донбасса и окрестностей
+
+Дороги и названия © OpenStreetMap contributors. Выгрузка Geofabrik на 1 января 2014 года, 20:55 UTC. Участок выгрузки Украины в прямоугольнике от 36,5° до 40,5° в. д. и от 46,75° до 50,25° с. ш. У границ выгрузки возможны пропуски.
+
+https://download.geofabrik.de/europe/ukraine/ukraine-140101.osm.pbf
+https://www.openstreetmap.org/copyright
+
+Файлы roads.bin и towns.json содержат производную базу данных. Доступны на условиях Open Data Commons Open Database License 1.0.
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Включены оси дорог от магистралей и улиц до грунтовых колей. Данные округлены до 0,00001° и обрезаны по границам области. Набор не включает участки с явным запретом проезда, частные дороги с соответствующей отметкой и служебные проезды. Категории покрытия в игре приблизительные. В списке населённых пунктов использованы русскоязычные названия на дату выгрузки.
+
+Высоты dem.bin основаны на Mapzen Terrain Tiles, тайлах Skadi N46…N50, E036…E040. SRTM data courtesy of the U.S. Geological Survey. SRTM — данные в общественном достоянии. Основная съёмка SRTM выполнена в 2000 году. Для морских участков учитывается также global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration.
+
+https://s3.amazonaws.com/elevation-tiles-prod/skadi/N48/N48E037.hgt.gz
+https://github.com/tilezen/joerd/blob/master/docs/data-sources.md
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Сетка в 6 угловых секунд получена усреднением 6×6 исходных ячеек. Высоты округлены с шагом 2 м и ограничены снизу уровнем моря. Точный поперечный профиль дороги, мосты, микрорельеф, растительность, застройка, покрытие и прочее окружение реконструируются в игре. Данные не учитывают текущие события, обстановку и фактическую проходимость. Только для симулятора.

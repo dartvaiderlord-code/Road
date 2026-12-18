@@ -1,0 +1,16 @@
+Географический пример «Террикон»
+
+Оси гражданских дорог © OpenStreetMap contributors. Архивная выгрузка Geofabrik на 1 января 2014 года. Это историческая геометрия для симулятора. Актуальная дорожная обстановка и проходимость не проверялись. Для навигации пакет не подходит.
+
+https://download.geofabrik.de/europe/ukraine/ukraine-140101.osm.pbf
+https://www.openstreetmap.org/copyright
+
+Файл example.json содержит выборку, интерполяцию и адаптацию данных. Пакет данных распространяется на условиях Open Data Commons Open Database License 1.0 (ODbL).
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Рельеф взят из Mapzen Terrain Tiles, тайл N48E037 в формате Skadi. Сетка 1 угловая секунда. SRTM data courtesy of the U.S. Geological Survey. SRTM — данные в общественном достоянии. Основная съёмка SRTM выполнена в 2000 году.
+https://s3.amazonaws.com/elevation-tiles-prod/skadi/N48/N48E037.hgt.gz
+https://github.com/tilezen/joerd/blob/master/docs/data-sources.md
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Повороты и узлы съездов сохранены по OpenStreetMap. Между вершинами добавлены точки с шагом до 20 метров. Сетка высот сглажена фильтром Гаусса с σ 25 метров. Высота оси дороги рассчитана билинейной интерполяцией по этой сетке. Разрешение исходного рельефа ограничивает точность уклонов. Микрорельеф, земляное полотно и обочины, тип и состояние покрытия, разметка, растительность, постройки и игровые события являются реконструкцией. В пример входит только часть дорог. Данные не содержат записей о текущем движении.

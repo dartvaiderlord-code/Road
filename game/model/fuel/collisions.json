@@ -1,0 +1,21 @@
+{
+  "units": "m",
+  "up": "+Y",
+  "front": "+Z",
+  "pad": {"centerXZ": [0,0], "sizeXZ": [25.90,16.90], "topY": 0.075, "bottomY": -1.2},
+  "solidBoxesXZ": [
+    {"name":"West island", "center":[-2.83,1.15], "size":[4.10,1.08]},
+    {"name":"East island", "center":[3.80,1.15], "size":[4.10,1.08]},
+    {"name":"Shop", "center":[-1.90,-6.04], "size":[11.52,4.48]},
+    {"name":"Condenser", "center":[4.05,-5.80], "size":[0.92,2.14]},
+    {"name":"Steps", "center":[-2.856,-3.61], "size":[1.98,0.82]},
+    {"name":"Bin", "center":[-9.18,-5.70], "size":[1.59,1.41]},
+    {"name":"Pylon", "center":[-10.89,6.1], "size":[2.08,2.22]}
+  ],
+  "lowBoxesXZ":[
+    {"name":"Rear curb", "center":[-0.03,-8.302], "size":[25.77,0.238],"topY":0.235},
+    {"name":"Parking stop 1", "center":[7.17,-6.91], "size":[1.61,0.195],"topY":0.269},
+    {"name":"Parking stop 2", "center":[9.87,-6.91], "size":[1.61,0.195],"topY":0.269}
+  ],
+  "canopy": {"centerXZ":[0.485,1.15], "sizeXZ":[13.84,6.756], "lowY":4.23, "highY":5.51}
+}

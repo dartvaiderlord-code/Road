@@ -1,0 +1,64 @@
+Звуки игры · Террикон
+
+slow.wav, pull.wav, motor.wav, upper.wav, full.wav, inlet.wav
+  Coche desaparcando.wav · sonsdebarcelona · Freesound · CC BY 3.0
+  https://freesound.org/people/sonsdebarcelona/sounds/187871/
+  https://creativecommons.org/licenses/by/3.0/
+  https://cdn.freesound.org/previews/187/187871_828493-hq.mp3
+  Автор пометил запись тегами Daewoo и Lanos. Фрагменты записи при
+  выезде с парковки преобразованы в моно, отфильтрованы и нарезаны
+  синхронно с частотой работы двигателя. Изменены высота и спектр,
+  добавлены переходы, гармоники и шум. Высокие обороты реконструированы.
+  Точная модификация машины и обороты в исходной записи неизвестны.
+  При обработке использована модель четырёхцилиндрового A15SMS.
+  https://www.drom.ru/catalog/chevrolet/lanos/69121/
+
+Остальные исходные звуки · Freesound · CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+Для игры использованы фрагменты с фильтрацией, нормализацией,
+сведением в моно и переходами для зацикленных звуков.
+
+gear.wav — переключение передачи
+  greatsoundstube · gear select.wav
+  https://freesound.org/people/greatsoundstube/sounds/629324/
+  https://cdn.freesound.org/previews/629/629324_13885154-hq.mp3
+
+tires.mp3 — качение шин
+  petruchio_ru · Tires car without an engine.
+  https://freesound.org/people/petruchio_ru/sounds/188507/
+
+gravel.mp3 — движение по щебню
+  kyles · auto car driving on gravel ext deep bassy.flac
+  https://freesound.org/people/kyles/sounds/637162/
+
+skid.mp3 — визг шин в повороте
+  audible-edge · Chrysler LHS tire squeal 04 (04-25-2009).wav
+  https://freesound.org/people/audible-edge/sounds/71739/
+
+wind.mp3 — ветер в поле
+  kijjaz · 20161210 Kijjaz - Windy Corn Field 02
+  https://freesound.org/people/kijjaz/sounds/372559/
+
+bump.mp3 — скрип подвески при переносе веса
+  nmscher · Car_Suspension_Creak.aif
+  https://freesound.org/people/nmscher/sounds/86234/
+
+rotor.mp3 — винты мини-квадрокоптера
+  simeonradivoev · Mini Quadcopter Flying Loop
+  https://freesound.org/people/simeonradivoev/sounds/383852/
+
+# Звуки погоды и птиц
+
+Все пять исходных записей опубликованы на OpenGameArt. Для каждой выбрана лицензия [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). Это звуковое оформление игрового пейзажа. Происхождение записей из Донбасса не заявлено.
+
+| Файл | Запись и автор | Лицензия | Подготовка |
+|---|---|---|---|
+| rain.mp3 | [AMB Rain Loop 2](https://opengameart.org/content/amb-rain-loop-2), XeonFolf (Kresiek The Furry) | CC0 1.0 | Дождь, записанный на GoPro Hero 12 Black. Петля 30 с, переход 2 с |
+| rain-glass.mp3 | [Rain on Window Loop](https://opengameart.org/content/rain-on-window-loop), alxl | CC0 1.0 | Капли по оконному стеклу. Два повтора с небольшим изменением скорости второго фрагмента, переходы по 0,85 с. Петля 20,332 с |
+| birds.mp3 | [Ambient Bird Sounds](https://opengameart.org/content/ambient-bird-sounds), isaiah658 | CC0 1.0 | Запись пения птиц с микрофона камеры. Петля 27 с, переход 2 с |
+| tree-wind.mp3 | [Storm Arwen 2022](https://opengameart.org/content/storm-arwen-2022), Tsorthan Grove | CC0 1.0 | Ветер во время шторма Arwen в Великобритании. Петля 30 с, переход 3 с. Звук шелеста конкретных деревьев автором не указан |
+| thunder.mp3 | [Rain + Long Thunder](https://opengameart.org/content/rain-long-thunder), WuxiaScrub | CC0 1.0 | Один раскат грома с шумом дождя, 23,5 с. В начале и конце сделаны плавные переходы |
+
+Петли стереофонические. Для воспроизведения подходят целые декодированные буферы Web Audio. Гром сведён в моно, подходит для пространственного воспроизведения с однократным запуском. Начало раската слышно примерно через 0,7 с.
+
+Шорох щёток синтезируется в Web Audio.

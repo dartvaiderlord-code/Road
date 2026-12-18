@@ -1,0 +1,120 @@
+ТЕРРИКОН / Дороги Донбасса
+
+Седан Daewoo Lanos T100 воссоздан по фотографиям. Оригинальные модели
+кузова и приборной панели построены с нуля на Python и проверены в Blender.
+Это художественная реконструкция. Связи с автопроизводителем нет.
+В исходниках игры см. model/lanos/README.md и model/dash/cockpit.md.
+Городской трафик, грузовик и квадрокоптер вымышлены.
+Визуальный пример движения — гражданская съёмка DJI Mini 4 Pro
+https://www.dji.com/fr/mini-4-pro/video
+Заставки меню, дальние деревья и фасады созданы через OpenAI Image Generation.
+Во время поездки вся сцена рендерится WebGL 2.
+
+Код рендера — Three.js r174, MIT
+https://threejs.org/
+https://www.npmjs.com/package/three/v/0.174.0
+Лицензия в lib/three-LICENSE.txt.
+
+Текстуры и панорамы — Poly Haven, CC0 1.0
+https://polyhaven.com/license
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/gravel_road
+https://polyhaven.com/a/brown_mud_02
+https://polyhaven.com/a/withered_grass
+https://polyhaven.com/a/belfast_sunset_puresky
+https://polyhaven.com/a/farmland_overcast
+
+Шрифты — SIL Open Font License 1.1
+https://fontsource.org/fonts/oswald
+https://fontsource.org/fonts/inter
+https://fontsource.org/fonts/exo-2
+В каталоге assets находятся соответствующие файлы *-license.txt.
+
+Звуки — записи Freesound. Двигатель на основе Coche desaparcando.wav от sonsdebarcelona (CC BY 3.0), остальные записи CC0 1.0. Авторы и адреса в assets/audio.txt.
+Геоданные © OpenStreetMap contributors, ODbL 1.0, и SRTM USGS.
+Подробности в assets/source.txt.
+
+Forza Horizon 4 принадлежит правообладателям Microsoft. Официальный
+трейлер и фотографии Донбасса использовались для визуального анализа.
+Они не встроены в игровую сцену или меню.
+
+Обновление 3
+Текстура многоквартирного дома panels.webp создана для игры с помощью OpenAI Image Generation. Графика знаков нарисована в Canvas 2D. Геометрия пролётов, подъездов, балконов, модели игрового квадрокоптера и процедурные материалы автомобиля созданы для проекта. Историческая геометрия зданий и дорог распространяется отдельно на условиях ODbL 1.0, подробности в source.txt.
+
+Обновление 4
+Сканированные материалы Poly Haven, CC0 1.0
+https://polyhaven.com/a/aerial_asphalt_01
+https://polyhaven.com/a/muddy_tracks
+https://polyhaven.com/a/sparse_grass
+https://polyhaven.com/a/dry_decay_leaves
+https://polyhaven.com/a/concrete_layers_02
+https://polyhaven.com/a/roof_tiles_14
+https://polyhaven.com/a/corrugated_iron_02
+https://polyhaven.com/a/brown_mud_02
+https://polyhaven.com/a/gravel_road
+https://polyhaven.com/license
+
+Текстура лесополос и кустарников shelter.webp создана для игры с помощью OpenAI Image Generation. Модель павильона «Південь», его мозаика и карты материалов созданы для игры. При разработке использованы фотографии остановок для изучения форм и пропорций. Они не входят в игровой мир.
+https://www.herwigphoto.com/BSweb/i-BfsWRZm
+https://www.herwigphoto.com/BSweb/i-RJhcvPM
+https://www.sovietbusstops.com/
+Подробности в model/stop/stop.md и model/lanos/README.md в архиве исходников.
+
+Обновление 5
+Корпус седана T100 и салон построены заново по фотографиям. Два седана 2003 года и каталог Lanos служили ориентирами для приборной панели, посадки и кузова. Фотографии в игру не включены.
+https://auto.ria.com/auto_daewoo_lanos_40807811.html
+https://auto.ria.com/auto_daewoo_lanos_40791309.html
+https://cdn2.riastatic.com/photosnew/auto/photo/daewoo_lanos__668037932fx.jpg
+Дополнительные ссылки и сведения о модели есть в model/lanos/README.md и model/dash/cockpit.md в исходниках.
+Процедурная геометрия ветвей, листьев, травинок, дворов и обивки разработана для игры.
+Фототекстуры коры, кирпича, штукатурки и дерева с картами нормалей предоставлены Poly Haven, CC0 1.0.
+https://polyhaven.com/a/bark_willow
+https://polyhaven.com/a/brick_wall_005
+https://polyhaven.com/a/grey_plaster_02
+https://polyhaven.com/a/wood_planks_grey
+https://polyhaven.com/license
+
+Обновление 6
+За основу штампованного диска взяты фото пользователя и вид переднего колеса Daewoo Lanos S 2001 года, MercurySable99, CC BY-SA 4.0.
+https://commons.wikimedia.org/wiki/File:2001_Daewoo_Lanos_S_Sedan,_front_right,_10-21-2022.jpg
+https://creativecommons.org/licenses/by-sa/4.0/
+Для формы заднего стекла использованы проекции четырёхдверного седана.
+https://drawingdatabase.com/daewoo-lanos-1997/
+https://www.the-blueprints.com/blueprints/cars/daewoo/39559/view/daewoo_lanos/
+https://www.the-blueprints.com/vectordrawings/show/1956/daewoo_lanos_sedan/
+Фотографии и чертежи служили только ориентирами, их изображения в игру не включены. Оттенки и варианты штамповки художественные.
+
+Обновление 7
+Универсал «Бриз 04» создан для игры. При изучении формы ВАЗ-2104 использованы фотографии Riley (CC BY 2.0) и Throwawayacc222 (CC0). Полный перечень в model/wagon/README.md в исходном коде. Фотографии не включены в модель.
+https://commons.wikimedia.org/wiki/File:1990_Lada_2104_Estate_(23311653594).jpg
+https://commons.wikimedia.org/wiki/File:2011_ВАЗ_21041-30_silver_rear.jpg
+https://creativecommons.org/licenses/by/2.0/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Обновление 8
+Материалы обивки, стёкол, подсолнухи, водонапорные башни, птицы, теплицы и декор дворов созданы программно для игры. В отделке использованы также перечисленные выше сканы Poly Haven.
+Вымышленные сельская АЗС «Вектор» и элеватор построены на Python и проверены в Blender. Сетки и растровые карты созданы специально для игры. Тексты на вывесках растеризованы шрифтами семейства DejaVu Sans. Файлы шрифтов в моделях отсутствуют.
+https://dejavu-fonts.github.io/License.html
+Генераторы и инструкции для сборки находятся в model/fuel и model/mill.
+
+Обновление 9
+Облака, щётки, растительность, грачи, сельский трактор «Роса-80» и кафе «Степь».
+Снимки и видеокадры использованы в качестве визуальных ориентиров. Файлы фотографий и кадров не включены в игру. Авторство и условия использования приведены на страницах материалов. Модели и эффекты созданы для игры. Авторская геометрия, код генерации моделей, ссылки на дополнительные ракурсы и условия лицензирования шрифта DejaVu Sans находятся в model/cafe и model/tractor. Аудиозаписи и лицензии указаны в audio.txt и model/nature/README.md.
+Рычаг, каркас и лента щётки
+https://commons.wikimedia.org/wiki/File:2008-04-24_Windshield_wiper_parts.jpg
+Осенний лес и рельеф Донецкого кряжа
+https://commons.wikimedia.org/wiki/File:%D0%9F%D1%80%D0%B8%D0%BC%D0%B5%D1%80_2..jpg
+Ковыль в Стрельцовской степи
+https://commons.wikimedia.org/wiki/File:%D0%A4%D1%96%D0%BB%D1%96%D1%8F_%D0%9B%D0%9F%D0%97_%D0%9D%D0%90%D0%9D%D0%A3_%22%D0%A1%D1%82%D1%80%D1%96%D0%BB%D1%8C%D1%86%D1%96%D0%B2%D1%81%D1%8C%D0%BA%D0%B8%D0%B9_%D1%81%D1%82%D0%B5%D0%BF%22_Stipa_tirsa_%28%D0%A7%D0%9A%D0%A3%29.jpg
+Красные пятна среди полевой травы
+https://commons.wikimedia.org/wiki/File:%D0%A6%D0%B2%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D1%82%D1%8E%D0%BB%D1%8C%D0%BF%D0%B0%D0%BD%D0%BE%D0%B2.jpg
+Пропорции грача и оттенки оперения
+https://commons.wikimedia.org/wiki/File:Rook_%28Corvus_frugilegus%29_Heligan.jpg
+Свет и облачность перед дождём
+https://polyhaven.com/a/approaching_storm
+МТЗ-80, капот и пропорции колёс
+https://commons.wikimedia.org/wiki/File:MTZ-80_tractor_2011_G1.jpg
+Фасад кафе «Причал»
+https://commons.wikimedia.org/wiki/File:Кафе_Причал_-_Cafe_Prichal_-_panoramio.jpg
+Мокрая дорога и свет в салоне, ролик Forza Horizon 4
+https://store.steampowered.com/app/1293830/Forza_Horizon_4/
