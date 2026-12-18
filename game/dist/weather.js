@@ -135,7 +135,7 @@ const atmosphereShader=`
   float h=max(n.y,0.);
   // Keep the sun registered with the key light. Rotation in turns matches
   // the IBL, and the low sunset panorama is raised to meet the solar disc.
-  float azimuth=atan(n.z,n.x)*.15915494+.5;
+  float azimuth=atan(n.z,n.x+1e-8)*.15915494+.5;
   float elev=asin(clamp(h,0.,1.))*.31830989;
   vec2 uv=vec2(fract(azimuth+mix(.31529,.46155,day)),
       mix(max(.503,elev+.481+.019*h),.518+.482*elev*2.,day));
@@ -154,11 +154,11 @@ const atmosphereShader=`
   float edge=smoothstep(.035,.22,bank.r-sunward)*cover;
   float air=smoothstep(.003,.084,h);
   float d=distance(n,solar);
-  float forward=exp(-4.45*d);
+  float solarGlare=exp(-4.45*d);
   float warmth=(1.-day)*(1.-overcast);
   vec3 under=mix(vec3(.156,.18,.246),vec3(.236,.286,.337),day);
   under*=1.33-.65*cover+.18*(fine-.5);
-  vec3 rim=mix(vec3(1.42,.73,.302),vec3(.65,.73,.81),day)*(.18+1.86*forward);
+  vec3 rim=mix(vec3(1.42,.73,.302),vec3(.65,.73,.81),day)*(.18+1.86*solarGlare);
   vec3 weatherSky=mix(photo,under*(.49+min(lum,1.55)),cover*mix(.24,.76,overcast));
   weatherSky+=rim*edge*(1.-overcast*.86);
   vec3 heavy=vec3(.16,.196,.251)*(.42+.68*(1.-cover)+.75*min(.8,lum)+.36*(bank.g-.5));
@@ -166,7 +166,7 @@ const atmosphereShader=`
   vec3 sky=mix(horizonTint,weatherSky,air);
   float disc=1.-smoothstep(.0041,.0059,d);
   float openSky=1.-.77*cover;
-  sky+=warmth*vec3(1.,.51,.205)*(.3*forward+.96*exp(-34.*d)+openSky*(11.*disc+1.52*exp(-122.*d)))*air;
+  sky+=warmth*vec3(1.,.51,.205)*(.3*solarGlare+.96*exp(-34.*d)+openSky*(11.*disc+1.52*exp(-122.*d)))*air;
   sky=mix(sky,horizonTint,mist*(1.-.63*smoothstep(.012,.49,h)));
   sky+=pulse*vec3(.67,.81,1.)*air*(.56+.9*bank.g);
   gl_FragColor=vec4(max(sky,vec3(0.)),1.);
@@ -176,7 +176,7 @@ const atmosphereShader=`
 function installAtmosphere(game){
  const {scene,sky}=game,mat=sky.material,clouds=makeClouds()
  const state={
-  advection:{value:new T.Vector2()},solar:{value:new V()},
+  mist:mat.uniforms.mist,advection:{value:new T.Vector2()},solar:{value:new V()},
   cloudSheet:{value:clouds.texture},horizonTint:{value:scene.fog.color}
  }
  Object.assign(mat.uniforms,state)
