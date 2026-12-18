@@ -2,6 +2,7 @@ name: Terrikon offline build
 on:
   push:
     branches: [main]
+    paths: ['game/**']
   workflow_dispatch:
 permissions:
   contents: read
