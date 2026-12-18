@@ -11,6 +11,30 @@ varying vec2 st;
 uniform sampler2D hdr;
 uniform vec2 delta;
 uniform float threshold;
+
+// Integrate sky visibility towards the projected sun on the quarter-size
+// bloom surface. Use its spare alpha channel instead of a separate target.
+uniform vec3 sunScreen;
+uniform float aspect;
+uniform sampler2D visibilityDepth;
+float skyBeam(vec2 at){
+ if(sunScreen.z<.0001)return 0.;
+ if(threshold<.5){
+   vec2 dy=delta*1.6;
+   return .36*texture2D(hdr,at).a+.24*(texture2D(hdr,at+dy).a+texture2D(hdr,at-dy).a)+.08*(texture2D(hdr,at+dy*2.).a+texture2D(hdr,at-dy*2.).a);
+ }
+ vec2 ray=sunScreen.xy-at;
+ float weight=1.-smoothstep(.025,.66,length(ray*vec2(aspect,1.)));
+ if(weight<=.001)return 0.;
+ float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+ float t=0.;
+ for(int k=0;k<12;k++){
+   float f=(float(k)+jitter)/12.;
+   float z=texture2D(visibilityDepth,at+ray*(.1+.9*f)).r;
+   t+=smoothstep(.99979,.99998,z)*(.32+1.36*f);
+ }
+ return weight*sunScreen.z*t/12.;
+}
 vec3 tap(vec2 p){
  vec3 c=texture2D(hdr,p).rgb;
  float l=max(max(c.r,c.g),c.b);
@@ -21,7 +45,7 @@ void main(){
  c+=.257*(tap(st+delta*1.35)+tap(st-delta*1.35));
  c+=.106*(tap(st+delta*3.23)+tap(st-delta*3.23));
  c+=.024*(tap(st+delta*5.13)+tap(st-delta*5.13));
- gl_FragColor=vec4(c,1.);
+ gl_FragColor=vec4(c,skyBeam(st));
 }`
 const finalPass=`
 uniform sampler2D frame,depthTex,glow;
@@ -31,6 +55,34 @@ varying vec2 st;
 float zAt(vec2 uv){
  float z=texture2D(depthTex,uv).r;
  return clip.x*clip.y/(clip.y-z*(clip.y-clip.x));
+}
+
+// Reproject the current scene into the previous camera. The player body
+// travels with the camera, so its body-space box and near cockpit stay sharp.
+uniform mat4 previousClip,carFromView;
+uniform float shutter;
+vec3 movingSurface(vec3 p,vec3 base,float seed){
+ if(shutter<=.001||p.z>-.72||p.z< -160.)return base;
+ vec3 local=(carFromView*vec4(p,1.)).xyz;
+ if(abs(local.x)<1.07&&abs(local.z)<2.24&&local.y>-.025&&local.y<1.6)return base;
+ vec4 old=previousClip*vec4(p,1.);
+ if(old.w<=.01)return base;
+ vec2 v=(old.xy/old.w*.5+.5-st)*shutter;
+ float pixels=length(v/pixel);
+ if(pixels<.71)return base;
+ v*=min(1.,mix(12.,20.,ultra)/pixels);
+ float count=4.+4.*ultra;
+ vec3 sum=base;
+ float weights=1.;
+ for(int i=0;i<8;i++){
+   if(float(i)>=count)break;
+   float t=(float(i)+.38+.24*seed)/count-.5;
+   vec2 s=clamp(st+t*v,pixel,1.-pixel);
+   float diff=abs(zAt(s)+p.z);
+   float w=(1.-smoothstep(.032,.16,diff/max(.1,-p.z)))*(1.-1.4*abs(t));
+   sum+=texture2D(frame,s).rgb*w;weights+=w;
+ }
+ return mix(base,sum/weights,smoothstep(.71,2.4,pixels));
 }
 vec3 world(vec2 uv){return vec3((uv*2.-1.)*extent,-1.)*zAt(uv);}
 float noise(vec2 p){return fract(52.982*.01*100.*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -61,15 +113,19 @@ void main(){
  vec3 p=world(st);
  vec3 col=texture2D(frame,st).rgb;
  float n=noise(gl_FragCoord.xy);
+ col=movingSurface(p,col,n);
  col*=contact(p,n);
  if(lens>.5){
-  vec3 halo=texture2D(glow,st).rgb;
+  vec4 lightBloom=texture2D(glow,st);
+  vec3 halo=lightBloom.rgb;
+  col+=lightBloom.a*vec3(.132,.073,.034);
   col+=halo*mix(.085,.044,day);
   float grey=dot(col,vec3(.2126,.7152,.0722));
   vec3 sample4=texture2D(frame,st+pixel).rgb+texture2D(frame,st-pixel).rgb
        +texture2D(frame,st+vec2(pixel.x,-pixel.y)).rgb+texture2D(frame,st+vec2(-pixel.x,pixel.y)).rgb;
-  col+=clamp(col-.25*sample4,vec3(-.06),vec3(.06))*.143;
-  col*=1.-.26*pow(dot(st-.5,st-.5)*1.62,1.85);
+  vec3 detail=texture2D(frame,st).rgb-.25*sample4;
+  col+=clamp(detail,vec3(-.048),vec3(.048))*(.15-.073*shutter);
+  col*=1.-.165*pow(dot(st-.5,st-.5)*1.62,1.85);
  }
  float luminance=dot(col,vec3(.2126,.7152,.0722));
  col=mix(vec3(luminance),col,mix(.93,.916,day));
@@ -96,8 +152,9 @@ export class Film{
   this.scene=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),type,samples:aa.includes(4)?4:0})
   this.a=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type})
   this.b=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type})
-  this.blur=pass(filter,{hdr:param(null),delta:param(new T.Vector2()),threshold:param(0)})
-  this.end=pass(finalPass,{frame:param(this.scene.texture),depthTex:param(this.scene.depthTexture),glow:param(this.b.texture),day:param(0),lens:param(0),ultra:param(0),pixel:param(new T.Vector2()),extent:param(new T.Vector2()),clip:param(new T.Vector2())})
+  this.blur=pass(filter,{hdr:param(null),delta:param(new T.Vector2()),threshold:param(0),sunScreen:param(new T.Vector3()),aspect:param(1),visibilityDepth:param(this.scene.depthTexture)})
+  this.end=pass(finalPass,{previousClip:param(new T.Matrix4()),carFromView:param(new T.Matrix4()),shutter:param(0),frame:param(this.scene.texture),depthTex:param(this.scene.depthTexture),glow:param(this.b.texture),day:param(0),lens:param(0),ultra:param(0),pixel:param(new T.Vector2()),extent:param(new T.Vector2()),clip:param(new T.Vector2())})
+  this.history=new T.Matrix4();this.oldTime=-1;this.oldView=-1
   this.ortho=new T.OrthographicCamera(-1,1,1,-1,0,1)
   }
   this.local=new T.WebGLCubeRenderTarget(256,{type,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
@@ -173,10 +230,30 @@ export class Film{
  }
  resize(game){
   if(!this.supported)return
-  const w=game.cfg.high?game.canvas.width:1,h=game.cfg.high?game.canvas.height:1
+  this.scale=1;this.tracked=0;this.frames=0;this.overload=0;this.steady=0
+  this.setExtent(game)
+  this.last.x=1e6;this.strength.value=0
+ }
+ // Accumulate sustained frame pressure only during live driving. Require a
+ // much longer stable interval to raise the resolution again.
+ trackBudget(game,dt){
+  if(!this.supported||!game.cfg.high||!game.cfg.adaptive||dt<=0||dt>=.18)return
+  this.tracked+=dt;this.frames++
+  if(this.tracked<1.12)return
+  const fps=this.frames/this.tracked
+  this.tracked=this.frames=0
+  this.overload=fps<38?this.overload+1:0
+  this.steady=fps>55?this.steady+1:0
+  const next=this.overload>=2?Math.max(.70,this.scale-.1):this.steady>=5?Math.min(1,this.scale+.1):this.scale
+  if(Math.abs(next-this.scale)<.001)return
+  this.scale=next;this.overload=this.steady=0;this.setExtent(game)
+ }
+ setExtent(game){
+  const w=game.cfg.high?Math.max(1,Math.round(game.canvas.width*this.scale)):1
+  const h=game.cfg.high?Math.max(1,Math.round(game.canvas.height*this.scale)):1
   this.scene.setSize(w,h)
   this.a.setSize(Math.ceil(w/4),Math.ceil(h/4));this.b.setSize(this.a.width,this.a.height)
-  this.last.x=1e6;this.strength.value=0
+  this.oldView=-1
  }
  capture(game){
   const {ren,scene,body,ao,cfg,world}=game
@@ -187,6 +264,14 @@ export class Film{
   if(this.local.width!==side){this.local.setSize(side,side);this.last.x=1e6}
 
   const fresh=this.last.distanceTo(body.position)>13||this.day!==cfg.day
+  // Do not render a cube face at monitor refresh rate when parked.
+  // At speed, critical updates remain one face per frame.
+  if(!fresh&&game.clock>=this.lastCapture&&game.clock-this.lastCapture<(game.car.speed<3?.075:game.car.speed<32?.024:0)){
+   this.strength.value=cfg.ultra?1:cfg.high?.81:0
+   this.coatStrength.value=cfg.reflections?cfg.reflectivity:0
+   return
+  }
+  this.lastCapture=game.clock
   const hidden=[]
   for(const m of world.verge.cells.values())if(m.visible){m.visible=false;hidden.push(m)}
   body.visible=ao.visible=false
@@ -213,7 +298,22 @@ export class Film{
   if(!this.supported||!cfg.high){ren.render(scene,camera);return}
   ren.setRenderTarget(this.scene);ren.render(scene,camera)
   const u=this.end.material.uniforms,v=this.blur.material.uniforms
+  const elapsed=game.clock-this.oldTime
+  const canExpose=this.oldView===game.view&&elapsed>0&&elapsed<.095&&game.car.speed>18&&!game.drag
+  u.shutter.value=canExpose?Math.min(.85,.014/elapsed)*Math.min(1,(game.car.speed-18)/42)*(cfg.shutter??.62):0
+  u.previousClip.value.multiplyMatrices(this.history,camera.matrixWorld)
+  u.carFromView.value.copy(game.body.matrixWorld).invert().multiply(camera.matrixWorld)
+  this.history.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+  this.oldTime=game.clock;this.oldView=game.view
   if(cfg.lens){
+   const disc=v.sunScreen.value
+   disc.subVectors(game.light.position,game.light.target.position).normalize().transformDirection(camera.matrixWorldInverse)
+   const visible=!cfg.day&&disc.z<-.01&&game.view!==1
+   const x=.5-.5*disc.x*camera.projectionMatrix.elements[0]/Math.min(-.01,disc.z)
+   const y=.5-.5*disc.y*camera.projectionMatrix.elements[5]/Math.min(-.01,disc.z)
+   const edge=Math.max(0,Math.min(1,16*Math.min(x,y,1.-x,1.-y)))
+   disc.set(x,y,visible?edge*(1-game.uniforms.rain.value)*(1-(game.weather.mist||0)):0)
+   v.aspect.value=camera.aspect
    v.threshold.value=1;v.hdr.value=this.scene.texture;v.delta.value.set(1/this.a.width,0)
    ren.setRenderTarget(this.a);ren.render(this.blur,this.ortho)
    v.threshold.value=0;v.hdr.value=this.a.texture;v.delta.value.set(0,1/this.b.height)

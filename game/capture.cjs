@@ -32,10 +32,12 @@ const out=process.env.QA_DIR||'./'
     await g.atmosphere();g.weather.reset(g);g.resize()
     g.world.update(g.car.x,g.car.z,g.cfg.high,true)
     const sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4))
+    if(o.ultra)g.car.u=23
     g.frame(.04,{gas:1});sync()
     const before=performance.now()
     g.frame(.04,{gas:1});sync()
     const ms=performance.now()-before
+    if(o.ultra&&g.film.supported&&!(g.film.end.material.uniforms.shutter.value>0))throw Error('Missing camera reprojection')
     return {image:g.canvas.toDataURL('image/jpeg',.92).split(',')[1],ms,car:[g.car.x,g.car.z],programs:g.ren.info.programs.length,err:gl.getError(),calls:g.ren.info.render.calls}
    },opt)
    const {image,...stats}=data

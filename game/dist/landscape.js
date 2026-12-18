@@ -31,39 +31,83 @@ function materials(uniforms,manager){
   uniform vec3 vehicle; uniform float yaw,stopping,reflectWet,day,t,rain,lamps,pavement;
   uniform sampler2D puddleMap;
   uniform mat4 puddleVP;
+  uniform float surfaceDetail;
+  // Continuous, world-locked hollows. No extra textures or noise buffers.
+  float roadSeed(vec2 uv){
+    vec3 a=fract(uv.xyx*vec3(.1031,.11369,.13787));
+    a+=dot(a,a.yzx+33.33);
+    return fract((a.x+a.y)*a.z);
+  }
+  float roadNoise(vec2 uv){
+    vec2 i=floor(uv), f=fract(uv);
+    f=f*f*(3.-2.*f);
+    return mix(mix(roadSeed(i),roadSeed(i+vec2(1.,0.)),f.x),
+               mix(roadSeed(i+vec2(0.,1.)),roadSeed(i+vec2(1.)),f.x),f.y);
+  }
+  float laneInk(float delta,float halfWidth,float aa){
+   return (1.-smoothstep(max(0.,halfWidth-aa),halfWidth+aa,abs(delta)))*min(1.,1.6*halfWidth/aa);
+  }
   `+s.fragmentShader.replace('#include <map_fragment>',`
   vec2 q=wp.xz;
   float crossroad=vLane.z;
   float dist=abs(vLane.x),metres=vLane.y;
+  float roadRange=distance(cameraPosition,wp);
+  float aaX=max(.009,.63*fwidth(vLane.x)), aaY=max(.027,.56*fwidth(metres));
+  vec2 foot=fwidth(q);
+  float pixelSpan=max(foot.x,foot.y);
+  float roadClose=1.-smoothstep(.013,.066,pixelSpan);
+  float fresh=clamp(pavement,0.,1.);
+  float dust=texture2D(wear,q*.65).r;
+  // The mapped road follows the traffic tangent. World-space wear crosses
+  // the UV seams between road segments and offsets the repeating scan.
+  float hollows=roadNoise(mat2(.43,.17,-.17,.43)*q);
+  float weathering=roadNoise(mat2(-.087,.052,.052,.087)*q+32.);
+  float phase=(weathering-.5)*.24+(hollows-.5)*.049;
+  float trackGap=abs(abs(dist-1.84+phase)-.776);
+  float polished=1.-smoothstep(.095,.323+aaX,trackGap);
+  polished*=1.-smoothstep(.24,.91,aaX);
+  float tread=crossroad>.5?polished:1.-smoothstep(.096,.405,abs(dist-.87+phase));
   vec3 bits=texture2D(mud,q*.092).rgb;
   vec3 gr=texture2D(stone,q*.45).rgb;
   float d=texture2D(wear,q*.07).r;
   float n=texture2D(wear,q*.197).r;
   float noise=bits.r*2.7+gr.g*1.6+d*.36;
   float wet=1.-smoothstep(.93,1.08,sin(q.y*.013-q.x*.007)+.34*cos(q.x*.021+q.y*.017));
-  float basin=noise+.12*n+.13*texture2D(wear,q*.032).r;
-  wet=max(wet,smoothstep(.04,.18,pavement));
-  float pool=smoothstep(.676,.893,basin+.049*sin(dist*4.)-.05)*wet;
-  float track=smoothstep(.14,.46,abs(abs(dist-1.85)-.78));
+  wet=max(wet,smoothstep(.04,.18,fresh));
+  // Water sits preferentially in ruts and low spots. Separate wet film,
+  // flatter pools and the narrow dark ring as water recedes.
+  float basin=.57*hollows+.23*weathering+.12*n+.08*d+.09*tread
+              +.13*clamp(noise-.48,-.3,.3)+.112*(dust-.48)*roadClose;
+  float threshold=.715-.174*fresh;
+  float fringe=.038+min(.09,pixelSpan*.22);
+  float stain=wet*smoothstep(threshold-.105,threshold,basin);
+  float pool=wet*smoothstep(threshold-fringe,threshold+fringe,basin);
+  float track=1.-polished;
   vec3 stoneColor=mix(gr,vec3(gr.r*.5),.72)*(.32+.45*d);
   vec3 albedo=texture2D(map,vMapUv).rgb;
-  albedo*=vec3(.69,.73,.77)*(.67+d*.65)*(.67+.33*track)*(.65+.4*texture2D(wear,q*.03).r);
+  albedo*=vec3(.75,.775,.803)*(.64+d*.69)*(.81+.19*track)*(.72+.42*weathering);
+  albedo*=1.+roadClose*clamp((dust-.48)*.39,-.17,.16);
   // The aerial scan adds cracks at metre scale over the aggregate scan.
-  vec3 fractures=texture2D(cracks,vMapUv*vec2(.31,.287)+vec2(.472,.012)).rgb;
+  vec3 fractures=texture2D(cracks,vMapUv*vec2(.31,.287)+vec2(.472,.012)+vec2(weathering,hollows)*.047).rgb;
   float seal=smoothstep(.058,.136,fractures.g);
   float repairs=smoothstep(.34,.58,d)*smoothstep(.41,.78,n);
   albedo*=mix(.53,1.04,seal)*(.8+1.26*fractures.g);
   albedo*=.97-.23*repairs;
-  float strip=(1.-smoothstep(.049,.082,dist))*(1.-smoothstep(3.9,4.1,mod(metres,10.))) + 1.-smoothstep(.04,.087,abs(dist-3.42));
-  strip*=smoothstep(.34,.67,n+.15*d)*smoothstep(4.,11.,min(metres,abs(vLane.y-330.)));
-  if(abs(stripes)<2.05&&dist<3.51){
-   strip=max(strip,1.-smoothstep(.42,.48,mod(dist,.86)));
-  }
-  float lost=smoothstep(.14,.37,texture2D(wear,q*.65).r+.158*gr.r);
-  albedo+=vec3(.39,.375,.327)*strip*lost*(.19+.81*seal);
+  // Paint is eroded at the edges and in traffic rub zones. Keep a
+  // measurable footprint when the stripe becomes narrower than one pixel.
+  float chipped=roadClose*((dust-.45)*.046+(gr.r-.17)*.055);
+  float dashed=laneInk(mod(metres+3.,10.)-5.,1.99,aaY);
+  dashed=mix(dashed,.398,smoothstep(.81,3.8,aaY));
+  float strip=max(laneInk(vLane.x+chipped,.065,aaX)*dashed,laneInk(dist-3.42+chipped,.059,aaX));
+  strip*=smoothstep(.25,.58,n+.14*d)*smoothstep(4.,11.,min(metres,abs(vLane.y-330.)));
+  float walk=laneInk(mod(dist+.21,.86)-.43,.216,aaX);
+  strip=max(strip,walk*laneInk(stripes,2.05,aaY)*laneInk(dist,3.51,aaX));
+  float lost=smoothstep(.16,.405,dust+.158*gr.r);
+  float paint=strip*lost*(.24+.76*seal)*(1.-.24*polished);
+  albedo+=vec3(.382,.366,.321)*paint;
   float patchWear=smoothstep(.4,.55,d+bits.r*.4);
-  albedo*=.71+.28*patchWear+.22*texture2D(map,q*.072).r;
-  albedo*=1.-wet*.28-pool*.41;
+  albedo*=.74+.28*patchWear+.16*bits.r;
+  albedo*=1.-wet*.172-stain*.132-pool*.228;
   if(crossroad<.5){
    float paths=1.-smoothstep(.16,.47,abs(dist-.87)+.09*(n-.5));
    albedo=mix(texture2D(mud,vMapUv).rgb*vec3(1.,.86,.68),stoneColor,step(-1.5,crossroad)*.63);
@@ -71,10 +115,17 @@ function materials(uniforms,manager){
    albedo=mix(albedo,tyreTracks,crossroad< -1.5?.54:.17);
    albedo*=.84+.54*d-.51*paths;
    albedo+=vec3(.033,.035,.01)*smoothstep(.72,.86,1.-dist+.16*n);
-   wet=.42;pool=paths*smoothstep(.47,.83,noise);
+   paint=0.;
+   wet=.29+.71*fresh;
+   pool=wet*paths*smoothstep(.48,.71,basin+.072*fresh);
+   albedo*=1.-fresh*.24-pool*.34;
   }
   float width=crossroad>.5?3.75:crossroad< -1.5?2.63:3.08;
-  float shoulder=smoothstep(width-.18,width+.11,dist+.44*(noise-.45));
+  float shoulder=smoothstep(width-.184,width+.081,dist+.44*(noise-.45)+.31*(hollows-.5));
+  // Loose gravel gathers on the crumbling lip and around depressed edges.
+  float lip=smoothstep(width-.45,width-.082,dist+.25*(n-.5))*(1.-shoulder);
+  albedo=mix(albedo,stoneColor,lip*smoothstep(.33,.56,dust+.23*gr.r)*.61);
+  pool*=1.-shoulder;
   if(crossroad<.5){
    shoulder*=.22;
    float verge=smoothstep(width-.99,width+.31,dist+.63*(noise-.45));
@@ -87,56 +138,87 @@ function materials(uniforms,manager){
   float deposit=smoothstep(width-1.6,width+.2,dist)*smoothstep(.32,.68,noise+.1*n);
   deposit*=smoothstep(.04,.155,leaves.r)*.88;
   albedo=mix(albedo,leaves*vec3(.88,.9,.72),deposit);
+  pool*=1.-deposit;
   float clouds=.43*sin(q.x*.039+q.y*.063+.21*t)+.63*cos(q.x*.031-q.y*.034+.126*t);
   diffuseColor.rgb=albedo*(.86+.25*smoothstep(-.96,.81,clouds));
   `).replace('#include <roughnessmap_fragment>',`
-  roughnessFactor=mix(.84,max(.083,.54-.436*pool+.265*(d-.44)),wet*(1.-shoulder));
-  roughnessFactor=mix(roughnessFactor,.75,deposit);
-  `.replace('roughnessFactor=','float roughnessFactor=')).replace('#include <normal_fragment_maps>',`
+  float dryGrain=clamp(.65+.21*d+.095*dust-.103*tread+.04*paint,.58,.94);
+  float coat=clamp(.46+.22*(d-.49)-.119*tread-.069*stain-.056*fresh,.18,.61);
+  float roughnessFactor=mix(dryGrain,coat,wet);
+  roughnessFactor=mix(roughnessFactor,.83-.16*fresh,max(shoulder,deposit));
+  roughnessFactor=mix(roughnessFactor,.074+.038*rain+.061*(1.-roadClose),pool);
+  `).replace('#include <normal_fragment_maps>',`
    #include <normal_fragment_maps>
+   vec2 slope=vec2(0.);
    if(crossroad<.5||shoulder>.03){
-    vec3 granules=texture2D(chipN,q*.41).xyz*2.-1.;
-    vec3 clay=texture2D(clayN,q*.32).xyz*2.-1.;
+    // Use the same planar axes as the respective diffuse scans.
+    vec3 granules=texture2D(chipN,q*.45).xyz*2.-1.;
+    vec3 clay=texture2D(clayN,q*.092).xyz*2.-1.;
     vec3 coarseN=mix(clay,granules,step(-1.5,crossroad));
-    normal=normalize(mix(normal,tbn*coarseN,crossroad<.5?.75:shoulder*.74));
+    vec3 gravelN=normalize(nonPerturbedNormal+mat3(viewMatrix)*vec3(coarseN.x,0.,coarseN.y)*.69);
+    normal=normalize(mix(normal,gravelN,crossroad<.5?.92:shoulder));
    }
-   normal=normalize(mix(normal,nonPerturbedNormal,.86*pool));
-   if(rain>.025&&pool>.048&&length(q-vehicle.xz)<29.){
-    vec2 grid=q*2.9;
-    float seed=fract(sin(dot(floor(grid),vec2(23.16,42.19)))*117.23);
-    float cycle=fract(seed*26.+t*mix(1.43,3.54,seed));
-    vec2 center=fract(grid)-.5+.19*sin(vec2(513.,332.)*seed);
-    float d0=length(center)-.36*cycle;
-    float ripple=sin(d0*89.)*exp(-abs(d0)*22.)*(1.-cycle)*pool*rain;
-    normal=normalize(normal+vec3(center.x,0.,center.y)*ripple*1.35);
+   if(surfaceDetail>.5){
+    // Cross-grain normal detail at sub-centimetre spacing, filtered out
+    // before it can glitter at grazing incidence. Reuse the aggregate map.
+    vec2 grit=texture2D(normalMap,mat2(.8,-.6,.6,.8)*q*.97).xy*2.-1.;
+    slope=mat2(.8,.6,-.6,.8)*grit*(.294-.128*tread)*roadClose;
+    normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
+   }
+   normal=normalize(mix(normal,nonPerturbedNormal,min(.98,.19*wet+.16*tread+.77*pool)));
+   vec2 rippleSlope=vec2(0.);
+   if(rain>.025&&pool>.032&&roadRange<31.&&surfaceDetail>.5){
+    // Offset two independent impact layers and transform their radial
+    // slopes from world into view space, so camera rotations stay coherent.
+    for(int k=0;k<2;k++){
+     vec2 grid=q*(2.46+float(k)*.49)+float(k)*.51;
+     float seed=roadSeed(floor(grid));
+     float cycle=fract(seed*26.+t*mix(1.43,3.54,seed));
+     vec2 center=fract(grid)-.5+.125*(fract(vec2(513.,332.)*seed)-.5);
+     float radius=length(center);
+     float d0=radius-.37*cycle;
+     float ripple=sin(d0*81.)*exp(-abs(d0)*22.)*(1.-cycle);
+     rippleSlope+=center/max(.02,radius)*ripple*(1.-smoothstep(.38,.435,radius));
+    }
+    rippleSlope*=.14*pool*rain*(1.-smoothstep(.009,.051,pixelSpan))*(1.-smoothstep(20.,31.,roadRange));
+    normal=normalize(normal+mat3(viewMatrix)*vec3(rippleSlope.x,0.,rippleSlope.y));
    }`).replace('#include <opaque_fragment>',`
   vec2 dir=vec2(sin(yaw),-cos(yaw));vec2 rel=wp.xz-vehicle.xz;
   float behind=-dot(rel,dir);float side=dot(rel,vec2(-dir.y,dir.x));
-  float tail=exp(-pow((abs(side)-.62)*4.,2.)-abs(behind-2.34)*1.45);
+  float tailGap=abs(side)-.62;
+  float tail=exp(-tailGap*tailGap*16.-abs(behind-2.34)*1.45);
   float beam=clamp(1.-abs(side)/max(.2,2.-behind*.28),0.,1.)*smoothstep(1.,3.,-behind)*exp(min(0.,behind*.085));
-  if(reflectWet>.5&&crossroad>.5&&wet>.01){
+  if(reflectWet>.5&&wet>.01&&roadRange<61.&&(crossroad>.5||pool>.02)){
    vec4 proj=puddleVP*vec4(wp,1.);
    vec2 st=proj.xy/max(.001,proj.w)*.5+.5;
-   vec2 ofs=vec2(d-.49,n-.53)*mix(.068,.015,pool);
-   float fade=smoothstep(0.,.045,min(min(st.x,st.y),min(1.-st.x,1.-st.y)))*(1.-smoothstep(14.,42.,length(rel)));
-   float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-   vec3 tint=texture2D(puddleMap,st+ofs,mix(1.9,.45,pool)).rgb;
-   float intensity=wet*(1.-shoulder)*fade*min(.87,(.155+.84*fres)*(.29+.94*pool));
-   outgoingLight=mix(outgoingLight,tint*vec3(.68,.69,.73),intensity);
+   vec2 surfaceSlope=(normal.xy-nonPerturbedNormal.xy);
+   vec2 ofs=surfaceSlope*mix(.061,.098,pool)+vec2(d-.49,n-.53)*mix(.018,.002,pool);
+   st+=ofs;
+   float fade=smoothstep(.002,.066,min(min(st.x,st.y),min(1.-st.x,1.-st.y)))*(1.-smoothstep(19.,61.,roadRange));
+   float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),5.);
+   // Blur the wet film, leave collected water sharp. Explicit LOD avoids
+   // large derivatives at the water's edge smearing the reflected trees.
+   vec3 tint=textureLod(puddleMap,st,mix(2.62-.66*tread,.26+.36*rain,pool)).rgb;
+   float intensity=wet*(1.-shoulder)*(1.-deposit)*fade;
+   intensity*=mix(.051+.352*fres+.085*tread,.155+.762*fres,pool);
+   if(crossroad<.5)intensity*=pool;
+   outgoingLight=mix(outgoingLight,tint*mix(vec3(.79,.81,.853),vec3(.94,.965,.983),pool),intensity);
   }
   outgoingLight+=vec3(1.,.018,.001)*tail*wet*(.12+pool)*(.19*lamps+stopping)+vec3(.24,.182,.098)*beam*lamps*(.4+noise);
-  #include <opaque_fragment>`.replace('pow((abs(side)-.62)*4.,2.)','pow(abs(abs(side)-.62)*4.,2.)'))
+  #include <opaque_fragment>`)
  }
  let terrain=new T.MeshLambertMaterial({map:grass})
  terrain.onBeforeCompile=s=>{
+  s.uniforms.soilNormal={value:clayN};s.uniforms.fieldWater=uniforms.pavement;s.uniforms.surfaceDetail=uniforms.surfaceDetail
   s.uniforms.fieldTime=uniforms.t;s.uniforms.mud={value:mud};s.uniforms.sparse={value:sparse};s.uniforms.litter={value:litter}
   s.vertexShader=worldV+s.vertexShader.replace('#include <begin_vertex>',vertex)
-  s.fragmentShader=worldV+'uniform float fieldTime; uniform sampler2D mud,sparse,litter;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+  s.fragmentShader=worldV+'uniform float fieldTime,fieldWater,surfaceDetail; uniform sampler2D mud,sparse,litter,soilNormal;\n'+s.fragmentShader.replace('#include <map_fragment>',`
   float soilMix=texture2D(mud,wp.xz*.011).r;
   vec3 field=texture2D(map,vMapUv).rgb;
   vec3 soil=texture2D(mud,wp.xz*.18).rgb;
   float row=.5+.5*sin(wp.x*.031+sin(wp.z*.018));
-   float plough=.5+.5*cos(wp.x*12.+wp.z*5.+sin(wp.x*.11));
+  float ridges=wp.x*12.+wp.z*5.+sin(wp.x*.11);
+  float plough=.5+.5*cos(ridges)*(1.-smoothstep(.93,3.06,fwidth(ridges)));
   field*=mix(vec3(.68,.53,.291),vec3(.59,.62,.345),row)*(.85+3.1*soilMix);
   field*=mix(1.,.63+.42*plough,smoothstep(.57,.74,row)*smoothstep(.08,.14,soilMix));
   // Windrows, dark organic soil and pale dry patches, with smaller detail at the verge.
@@ -160,7 +242,27 @@ function materials(uniforms,manager){
   field*=mix(vec3(.8,.87,.69),harvest,1.-smoothstep(41.,44.,edgeField));
   float clouds=.43*sin(wp.x*.039+wp.z*.063+.21*fieldTime)+.63*cos(wp.x*.031-wp.z*.034+.126*fieldTime);
   field*=.78+.38*smoothstep(-.96,.81,clouds);
-  diffuseColor.rgb=mix(field,soil*1.1,smoothstep(.16,.4,soilMix))+.103*stubble*vec3(.82,.66,.421);
+  float loam=smoothstep(.089,.236,soilMix+.037*(1.-plough)+.045*wheelTrack);
+  float soaked=fieldWater*(.21+.53*wetGround+.26*loam);
+  vec2 groundFoot=fwidth(wp.xz);
+  float nearDirt=1.-smoothstep(.026,.15,max(groundFoot.x,groundFoot.y));
+  // A second, differently oriented near-field exposure interrupts tiled
+  // stems and produces smaller clumps of stubble around bare soil.
+  vec2 clumpUv=mat2(.78,-.6258,.6258,.78)*wp.xz*.51;
+  if(surfaceDetail>.5){
+   vec3 tufts=texture2D(sparse,clumpUv).rgb;
+   field=mix(field,tufts*vec3(.83,.874,.611),nearDirt*.31*(1.-loam));
+  }
+  diffuseColor.rgb=mix(field,soil*vec3(1.06,.96,.89),loam)+.103*stubble*vec3(.82,.66,.421);
+  diffuseColor.rgb*=1.-.33*soaked;
+  `).replace('#include <normal_fragment_maps>',`
+   #include <normal_fragment_maps>
+   if(surfaceDetail>.5){
+    vec2 slopeSoil=texture2D(soilNormal,wp.xz*.18).xy*2.-1.;
+    vec2 tilt=slopeSoil*(.31+.47*loam)*nearDirt;
+    tilt+=vec2(.954,.3)*furrow*.092*(1.-wheelTrack);
+    normal=normalize(normal+mat3(viewMatrix)*vec3(tilt.x,0.,tilt.y));
+   }
   `)
  }
  let trees=new T.MeshBasicMaterial({map:new T.TextureLoader(manager).load(url('trees.webp')),alphaTest:.32,side:T.DoubleSide,vertexColors:true})
@@ -279,6 +381,7 @@ export class World{
    }
   }
   uniforms.woods={value:600}
+  uniforms.surfaceDetail={value:1}
   this.verge=new Verge(scene,this,uniforms)
   this.scene=scene;this.roads=roads;this.mat={...materials(uniforms,manager),...cityMaterials(manager),...villageMaterials(manager),signs:signMaterial()};this.tiles=new Map();this.uniforms=uniforms
   this.horizon=new Horizon(this);this.meadow=new Meadow(this);this.grove=new Grove(this,manager);this.harvest=new Harvest(this)
@@ -309,6 +412,13 @@ export class World{
  }
  configure(settings){
   this.ultra=settings.ultra
+  // Reuse the same material programs when quality changes. Only the long
+  // oblique gradients on asphalt and lane-scale aggregate need 8x sampling.
+  this.uniforms.surfaceDetail.value=settings.high?(settings.ultra?2:1):0
+  const aniso=settings.high?(settings.ultra?8:4):2
+  for(const tex of [this.mat.road.map,this.mat.road.normalMap,this.mat.terrain.map]){
+   if(tex.anisotropy!==aniso){tex.anisotropy=aniso;tex.needsUpdate=true}
+  }
   this.distance=clamp(+settings.drawDistance||600,250,4000)
   this.core=Math.min(this.distance,1000)
   this.density=1.84/this.distance

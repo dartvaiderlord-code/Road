@@ -9,14 +9,15 @@ const roads=new Roads(71)
 const cfg={seed:71,day:true,weather:'cycle',wipers:'auto',openWindow:false,lights:'auto',lens:true,tc:true,abs:true,assist:true,power:1,spring:1,grip:1,sensitivity:1}
 const set=keys=>Object.fromEntries(keys.split(' ').map(k=>[k,{value:0}]))
 const g={cfg,roads,scene:new T.Scene(),body:new T.Group(),clock:0,car:new Car(roads,cfg),
- uniforms:set('t rain wind day pavement lamps'),sky:{material:{uniforms:set('storm pulse mist')}},
- fill:{},light:{},world:{density:.00046,peaks:{}},mats:{Tail:{},Beam:{}}}
+ uniforms:set('t rain wind day pavement lamps'),sky:{material:new T.ShaderMaterial({uniforms:set('storm pulse mist')})},
+ fill:new T.HemisphereLight(),light:new T.DirectionalLight(),world:{density:.00046,peaks:{}},mats:{Tail:{},Beam:{}}}
 g.scene.fog=new T.FogExp2()
+g.light.position.set(28,46,-65)
 const w=new Weather(g)
 const tick=(n=1)=>{
  for(let j=0;j<n;j++){
   g.clock+=.05;w.update(g,.05)
-  assert(Number.isFinite(g.scene.fog.density))
+  assert(Number.isFinite(g.scene.fog.density)&&Number.isFinite(g.light.intensity))
   assert(w.motion.toArray().every(Number.isFinite))
   for(const a of w.arms)if(a.visible)for(const o of a.children)assert(o.position.toArray().every(Number.isFinite))
  }

@@ -194,31 +194,8 @@ export class Game{
   if(!this.sky){
    this.sky=new T.Mesh(new T.SphereGeometry(5100,48,32),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
-    uniforms:{storm:{value:0},mist:{value:0},pulse:{value:0},hdr:{value:tex},day:{value:+day},t:{value:0}},
-    vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float t,day,storm,mist,pulse; uniform sampler2D hdr; varying vec3 dir;
-    void main(){
-     vec3 n=normalize(dir);float horiz=atan(n.z,n.x)*.15915494+.5;
-     vec2 uv=vec2(fract(horiz+mix(.314,.47,day)+sin(t*.018)*.008),.5+asin(max(.023,n.y))*.483);
-     vec3 light=texture2D(hdr,uv).rgb*mix(.11,.164,day);
-     vec3 haze=mix(vec3(.71,.436,.26),vec3(.39,.46,.54),day);
-     light=mix(light,vec3(dot(light,vec3(.299,.587,.114))),.29);
-     float sunset=(1.-day)*exp(-9.*abs(n.y));
-     light*=mix(vec3(.67,.795,1.),vec3(1.58,.81,.39),sunset);
-     vec3 solar=normalize(vec3(.255,.071,-1.));
-     float d=distance(n,solar);
-     vec3 atmosphere=mix(haze,light,smoothstep(-.034,.095,n.y));
-     atmosphere+=vec3(1.,.51,.19)*(1.-day)*(1.-storm)*(.37*exp(-7.*d)+1.4*exp(-46.*d)+8.*(1.-smoothstep(.007,.009,d)));
-     float luma=min(.95,dot(light,vec3(.23,.66,.11)));
-     vec3 cold=vec3(.285,.347,.417);
-     vec3 cloud=mix(cold,vec3(.49,.606,.74)*(.042+luma*.65),smoothstep(.0,.28,n.y));
-     atmosphere=mix(atmosphere,cloud,storm*.944);
-     atmosphere=mix(atmosphere,cold,mist*(1.-.6*smoothstep(.03,.46,n.y)))+pulse*vec3(.75,.85,1.);
-     gl_FragColor=vec4(atmosphere,1.);
-     #include <tonemapping_fragment>
-     #include <colorspace_fragment>
-    }`
-   }));this.sky.renderOrder=-5;scene.add(this.sky)
+    uniforms:{storm:{value:0},mist:{value:0},pulse:{value:0},hdr:{value:tex},day:{value:+day},t:{value:0}}
+   }));scene.add(this.sky)
   }
   this.sky.material.uniforms.hdr.value=tex;this.sky.material.uniforms.day.value=+day
  }
@@ -302,8 +279,21 @@ export class Game{
   this.mats.Windshield.visible=!inside
   this.glare.visible=this.cfg.lens&&!inside
   this.glare.opacity=(this.cfg.day?.073:.16)+c.brake*.31
-  this.light.position.copy(b.position).add(new V(this.cfg.day?28:16.575,this.cfg.day?46:6.5,-65))
-  this.light.target.position.copy(b.position)
+  // Stabilise the shadow projection in light space. Its texel grid should
+  // not crawl over fences, leaves and windscreens as the camera moves.
+  const key=this.light
+  const dir=this._sun??=new V(),right=this._right??=new V(),up=this._up??=new V()
+  dir.set(this.cfg.day?28:16.575,this.cfg.day?46:6.5,-65)
+  const target=key.target.position.copy(b.position)
+  if(this.cfg.high){
+   right.set(dir.z,0,-dir.x).normalize()
+   up.crossVectors(dir,right).normalize()
+   const pitch=2*key.shadow.camera.right/key.shadow.mapSize.x
+   const x=right.dot(target),y=up.dot(target)
+   target.addScaledVector(right,Math.round(x/pitch)*pitch-x)
+   target.addScaledVector(up,Math.round(y/pitch)*pitch-y)
+  }
+  key.position.copy(target).add(dir)
   this.weather.update(this,dt)
   this.rooks.update(this)
   this.follow+=(c.a-this.follow)*(1-Math.exp(-dt*6))
