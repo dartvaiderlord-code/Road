@@ -12,6 +12,74 @@ function geometry(p,c,idx,uv){
  if(uv)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
  g.setIndex(idx);g.computeVertexNormals();return g
 }
+
+// These low, folded silhouettes sit beyond the streamable terrain. Build
+// both skylines in a single draw and keep a closed seam at the meridian.
+function ridgeLayers(world){
+ const p=[],col=[],idx=[],count=640,seed=world.roads.seed
+ for(let layer=0;layer<2;layer++){
+  const radius=layer?3230:4590
+  const base=p.length/3,phase=hash(seed,layer,51)*6.283
+  const height=a=>{
+   let h=.009*sin(a*7+phase)+.006*cos(a*14-phase)+.004*sin(29*a+phase)
+   h+=.0018*cos(67*a+phase)+.0011*sin(112*a-phase)+.00063*cos(187*a)
+   return max(.003,(layer?.014:.028)+h)
+  }
+  for(let i=0;i<count;i++){
+   const a=i*2*Math.PI/count,h=height(a)
+   const facet=(height(a+.014)-height(a-.014))*14
+   const x=sin(a)*radius,z=-cos(a)*radius
+   const k=(layer?.96:1.13)+facet+.035*sin(91*a)
+   p.push(x,-170,z,x,18+radius*h,z)
+   col.push(.18,.16,.145,.096*k,.112*k,.119*k)
+   const n=base+i*2,m=base+(i+1)%count*2
+   idx.push(n,m,n+1,n+1,m,m+1)
+  }
+ }
+ const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
+ const ridges=new T.Mesh(geometry(p,col,idx),mat)
+ ridges.frustumCulled=false
+ return ridges
+}
+// The impostors use atmospheric distance even when the terrain draw
+// radius is short. Fog and rainfall obscure the skyline progressively.
+function shapeSkyline(world){
+ const root=world.peaks
+ root.add(ridgeLayers(world))
+ for(const o of root.children){
+  if(!o.material||!o.geometry?.attributes.color)continue
+  const bank=o.material.isMeshBasicMaterial
+  const mat=o.material
+  mat.customProgramCacheKey=()=>bank?'v10-ridge':'v10-spoil'
+  mat.onBeforeCompile=s=>{
+   if(bank){
+    s.vertexShader='varying float ridgeDepth;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n ridgeDepth=step(3900.,length(position.xz));')
+    s.fragmentShader='varying float ridgeDepth;\n'+s.fragmentShader
+   }
+   s.uniforms.squall=world.uniforms.rain
+   s.uniforms.veil=world.scene.userData.atmosphere?.mist||{value:0}
+   s.fragmentShader='uniform float squall,veil;\n'+s.fragmentShader.replace('#include <fog_fragment>',`
+    float highAir=smoothstep(-8.,${bank?'130.':'70.'},mistHeight);
+    float rangeAir=${bank?'.86-.105*highAir+.118*ridgeDepth':'.78-.32*highAir'};
+    float fadeAir=exp(-squall*squall*3.42-veil*veil*12.);
+    gl_FragColor.rgb=mix(fogColor,gl_FragColor.rgb,(1.-rangeAir)*fadeAir);
+   `)
+  }
+  if(bank)continue
+  // Slag channels and weathered coal seams follow the actual slope.
+  const g=o.geometry,v=g.attributes.position,c=g.attributes.color
+  for(let j=0;j<v.count;j++){
+   const x=v.getX(j),z=v.getZ(j),y=v.getY(j),a=Math.atan2(x,z)
+   const channels=sin(33*a+.019*y)+.58*cos(58*a-.058*y)+.27*sin(83*a)
+   const ledge=sin(.37*y+.43*sin(a*5)+.024*z)
+   const grade=.88+.16*channels+.084*ledge+.037*sin(x*.61+z*.44)
+   const l=c.getX(j)*grade
+   const ash=max(0,ledge-.45)*.032
+   c.setXYZ(j,l+ash,l*.92+ash*.63,l*.859+ash*.51)
+  }
+  c.needsUpdate=true
+ }
+}
 // A coarse outer ring uses the same world coordinates, elevation function
 // and road splines. Rings overlap vertically at the handoff so the ground
 // stays closed while a 128 m sector loads.
@@ -32,8 +100,35 @@ export class Horizon{
   }
   this.ends={value:new T.Vector3()}
   const shader=(m,trees)=>{
-   m.customProgramCacheKey=()=>trees?'silhouette-9':'hills-9'
+   m.customProgramCacheKey=()=>trees?'silhouette-10':'hills-10'
    m.onBeforeCompile=s=>{
+    const air=world.scene.userData.atmosphere
+    if(air){
+     s.uniforms.cloudSheet=air.cloudSheet
+     s.uniforms.advection=air.advection
+     s.uniforms.solar=air.solar
+     s.uniforms.squall=world.uniforms.rain
+     s.uniforms.daylight=world.uniforms.day
+     s.vertexShader='varying vec2 canopy;\n'+s.vertexShader
+     s.vertexShader=s.vertexShader.replace('#include <project_vertex>',`
+      canopy=(position.xz-observer.xz)*.000078;
+      #include <project_vertex>
+     `)
+     s.fragmentShader=`
+      uniform vec2 advection;
+      uniform vec3 solar;
+      uniform sampler2D cloudSheet;
+      uniform float squall,daylight;
+      varying vec2 canopy;
+     `+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 uvCloud=canopy+advection+solar.xz*(.115/(solar.y+.175));
+      float passing=texture2D(cloudSheet,uvCloud).r;
+      float shade=smoothstep(.33,.75,passing+.205*squall);
+      diffuseColor.rgb*=mix(vec3(1.11,1.08,1.019),vec3(.69,.77,.89),shade);
+      ${trees?'diffuseColor.rgb*=mix(vec3(1.13,.934,.79),vec3(.88,.96,1.05),daylight);':''}
+     `)
+    }
     s.uniforms.limits=this.ends;s.uniforms.observer=world.uniforms.vehicle
     s.vertexShader='uniform vec3 limits,observer;\n'+s.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
@@ -136,6 +231,10 @@ export class Horizon{
   this.root.add(root);this.tiles.set(i+','+j,root)
  }
  update(x,z,initial){
+  if(!this.skyline&&this.world.peaks){
+   shapeSkyline(this.world)
+   this.skyline=true
+  }
   const {distance:d,core,treeDistance:trees}=this.world
   if(!initial&&this.rad===d&&this.trees===trees&&hypot(x-this.x,z-this.z)<28)return
   this.x=x;this.z=z;this.rad=d;this.trees=trees
