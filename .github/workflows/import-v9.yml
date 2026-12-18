@@ -1,0 +1,66 @@
+name: Import Terrikon v9
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-v9.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and verify source snapshot
+        env:
+          SNAPSHOT: '1_WPwLQZNro1nWZoVdUAGCKpAZSbF6fsE'
+          CHECKSUM: '66dc58fdf92bfdf499f5e7e816470516db3af0984ace6c91fcc3b8147dbe76e2'
+        shell: bash
+        run: |
+          set -eu
+          test ! -e game
+          F="$RUNNER_TEMP/road.zip"
+          for url in "https://drive.usercontent.google.com/download?id=$SNAPSHOT&export=download&confirm=t" "https://drive.google.com/uc?export=download&id=$SNAPSHOT&confirm=t"; do
+            curl -fsSL --max-filesize 65000000 --retry 2 --max-time 100 -o "$F" "$url" || continue
+            if echo "$CHECKSUM  $F" | sha256sum --check; then break; fi
+          done
+          echo "$CHECKSUM  $F" | sha256sum --check
+      - name: Import source tree without executing archive contents
+        shell: python
+        run: |
+          import os, zipfile, re, stat
+          from pathlib import Path, PurePosixPath
+          z = zipfile.ZipFile(Path(os.environ["RUNNER_TEMP"]) / "road.zip")
+          assert sum(f.file_size for f in z.infolist()) < 512*1024**2
+          files=[]
+          for f in z.infolist():
+              p=PurePosixPath(f.filename.replace(chr(92),'/'))
+              if f.is_dir() or not p.name: continue
+              assert not p.is_absolute() and ".." not in p.parts
+              assert not stat.S_ISLNK(f.external_attr>>16)
+              if any(t.startswith('.') and t not in ('.gitignore','.editorconfig') or t in ('__MACOSX','node_modules') for t in p.parts): continue
+              if p.suffix.lower() in ('.pem','.key','.pfx','.p12','.databases','.sqlite','.keystore','.zip','.rar','.tar','.tgz','.7z'): continue
+              files.append((p,f))
+          assert files
+          while all(len(p.parts)>1 and p.parts[0]==files[0][0].parts[0] for p,f in files):
+              files=[(PurePosixPath(*p.parts[1:]),f) for p,f in files]
+          for p,f in files:
+              assert f.file_size<98*1024*1024
+              b=z.read(f)
+              if not bytes([0]) in b[:512]:
+                  assert not re.search(rb'-----BEGIN (?:[A-Z]+ )?PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{35,}|github_pat_[a-zA-Z0-9_]{40,}|AKIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{45,}',b), 'Check potentially sensitive source file'
+              out=Path('game')/p
+              out.parent.mkdir(exist_ok=True,parents=True)
+              out.write_bytes(b)
+              if p.suffix=='.sh':out.chmod(0o755)
+              print(str(p),len(b))
+          print('Imported',len(files),'files')
+      - name: Commit verified source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --force game
+          git commit -qm 'Import verified Terrikon v9 source and local assets'
+          git push origin HEAD:main
+          git rev-parse HEAD
