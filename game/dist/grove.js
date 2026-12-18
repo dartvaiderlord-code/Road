@@ -26,11 +26,12 @@ function silhouette(type){
  shape.dispose()
  const g=new T.BufferGeometry()
  for(const [key,a] of [['position',pos],['color',col],['normal',nor]])g.setAttribute(key,new T.Float32BufferAttribute(a,3))
+ g.setAttribute('uv',new T.BufferAttribute(new Float32Array(pos.length/3*2),2))
  g.normalizeNormals();return [trunk,g]
 }
 function specimen(type,detail,variant,distant){
  const aspen=type===0,oak=type===1,bare=type===2,shrub=type===4
- const r=random(type,variant,503),bark=[],buv=[],bc=[],bi=[],pos=[],col=[],nor=[],li=[]
+ const r=random(type,variant,503),leafUV=[],bark=[],buv=[],bc=[],bi=[],pos=[],col=[],nor=[],li=[]
  function limb(a,b,r0,r1,sides,level){
   const n=b.clone().sub(a).normalize(),u=new V(0,0,1).cross(n).normalize(),v=n.clone().cross(u)
   const base=bark.length/3,scale=a.distanceTo(b),light=.72+r()*.42
@@ -67,6 +68,7 @@ function specimen(type,detail,variant,distant){
    }
    point(x-dx,y-h,u-dz,.58);point(x-ox,y+w*.36,u-oz,.93)
    point(x+dx,y+h,u+dz,1.24);point(x+ox,y+w*(seed-.5),u+oz,.86)
+   leafUV.push(-1,0,0,-1,1,0,0,1)
    li.push(m,m+1,m+2,m,m+2,m+3)
   }
  }
@@ -116,7 +118,7 @@ function specimen(type,detail,variant,distant){
   if(normals){set('normal',normals);g.normalizeNormals()}else g.computeVertexNormals()
   return g
  }
- return [buffer(bark,bc,bi,buv),pos.length?buffer(pos,col,li,null,nor):null]
+ return [buffer(bark,bc,bi,buv),pos.length?buffer(pos,col,li,leafUV,nor):null]
 }
 export class Grove{
  constructor(world,manager){
@@ -126,22 +128,35 @@ export class Grove{
    if(srgb)tex.colorSpace=T.SRGBColorSpace
    tex.anisotropy=4;return tex
   }
-  this.world=world;this.stock=new Map();this.batches=[]
+  this.world=world;this.stock=new Map();this.batches=[];this.live=new Map()
   this.bark=new T.MeshStandardMaterial({side:T.DoubleSide,map:map('Diffuse',true),normalMap:map('nor_gl'),normalScale:new T.Vector2(.83,.83),vertexColors:true,roughness:.89})
   this.leaf=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
   this.leaf.onBeforeCompile=s=>{
-   s.uniforms.weatherWind=world.uniforms.wind;s.uniforms.gustTime=world.uniforms.t;s.uniforms.cool=world.uniforms.day
-   s.vertexShader='uniform float gustTime,weatherWind;varying float gold;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+   s.uniforms.drizzle=world.uniforms.rain;s.uniforms.weatherWind=world.uniforms.wind;s.uniforms.gustTime=world.uniforms.t;s.uniforms.cool=world.uniforms.day
+   s.vertexShader='uniform float gustTime,weatherWind;varying vec3 blade;varying float gold;\n'+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     vec3 loc=(instanceMatrix*vec4(position,1.)).xyz;
+    blade=vec3(uv,1.-smoothstep(7.,24.,length(loc-cameraPosition)));
     float phase=dot(loc.xz,vec2(.34,.18));
     float wind=.083*sin(phase+gustTime*1.66)+.037*sin(3.5*phase+gustTime*3.03+loc.y);
     transformed.x+=weatherWind*wind*position.y*.136;
     transformed.z+=.028*sin(phase*4.4+gustTime*1.91+loc.y);
     gold=pow(max(0.,dot(normalize(loc-cameraPosition),normalize(vec3(.255,.09,-1.)))),5.);
    `)
-   s.fragmentShader='varying float gold;uniform float cool;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-    outgoingLight+=diffuseColor.rgb*(vec3(.19,.21,.23)+gold*(1.-cool)*vec3(1.02,.58,.21));
+   s.fragmentShader='varying vec3 blade;varying float gold;uniform float cool,drizzle;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    // Backlit leaves transmit a different spectrum from reflected light.
+    // Fade their midrib and lateral veins once smaller than one pixel.
+    float vein=0.;
+    float foot=max(length(fwidth(blade.xy)),.002);
+    if(blade.z>.001){
+     float rib=abs(blade.y);
+     float lateral=abs(fract((blade.x-.57*rib)*4.5)-.5);
+     vein=blade.z*(1.-smoothstep(.085,.45,foot))*
+       (.18*(1.-smoothstep(.018,.054,rib))+.074*(1.-smoothstep(.03,.138,lateral)));
+    }
+    vec3 through=mix(vec3(.18,.217,.132),vec3(.38,.458,.175),gl_FrontFacing?0.:1.);
+    float transmission=gold*(1.-.73*cool)*(1.-.78*drizzle);
+    outgoingLight=outgoingLight*(1.-.155*drizzle)+diffuseColor.rgb*(through+transmission*vec3(1.23,.72,.28)+vein);
     #include <opaque_fragment>`)
   }
  }
@@ -152,7 +167,8 @@ export class Grove{
  update(x,z,q,initial){
   const r=this.world.treeDetail
   if(!initial&&this.q===q&&this.r===r&&Math.hypot(x-this.x,z-this.z)<5)return
-  this.clear()
+  const previous=this.live
+  this.live=new Map();this.batches=[]
   this.q=q;this.x=x;this.z=z
   this.r=r
   const groups=new Map()
@@ -187,7 +203,18 @@ export class Grove{
   for(const [key,items] of groups){
    this.stock.get(key).forEach((geo,k)=>{
     if(!geo)return
-    const b=new T.InstancedMesh(geo,k?this.leaf:this.bark,items.length)
+    // Reuse instance data when crossing a streaming-cell boundary.
+    const tag=key+'#'+k
+    let b=previous.get(tag)
+    if(b&&b.instanceMatrix.count>=items.length){
+     previous.delete(tag)
+    }else{
+     const capacity=2**Math.ceil(Math.log2(Math.max(4,items.length)))
+     b=new T.InstancedMesh(geo,k?this.leaf:this.bark,capacity)
+     b.instanceMatrix.setUsage(T.DynamicDrawUsage)
+     this.world.scene.add(b)
+    }
+    this.live.set(tag,b);b.count=items.length;b.boundingSphere=null;b.boundingBox=null
     b.castShadow=!key.endsWith('|true');b.receiveShadow=true
     items.forEach((t,i)=>{
      const h=t.h*.1,w=h*(.82+t.roll*.54)
@@ -195,9 +222,11 @@ export class Grove{
      const sun=hash(Math.round(t.x*9),Math.round(t.z*8),13)
      b.setColorAt(i,k?c.setRGB(.62+sun*.64,.77+sun*.24,.65+sun*.21):c.setScalar(.87+.34*sun))
     })
-    this.world.scene.add(b);this.batches.push(b)
+    b.instanceMatrix.needsUpdate=true;b.instanceColor.needsUpdate=true
+    this.batches.push(b)
    })
   }
+  for(const old of previous.values()){this.world.scene.remove(old);old.dispose()}
  }
  // Small offscreen views only need the outline and colour of the canopy.
  proxy(enabled){
@@ -208,7 +237,7 @@ export class Grove{
   }
  }
  dispose(){
-  this.clear()
+  this.clear();this.live.clear()
   this.bark.map.dispose();this.bark.normalMap.dispose();this.bark.dispose();this.leaf.dispose()
   for(const pair of this.stock.values())pair.forEach(g=>g?.dispose())
  }

@@ -204,7 +204,15 @@ function materials(uniforms,manager){
    if(crossroad<.5)intensity*=pool;
    outgoingLight=mix(outgoingLight,tint*mix(vec3(.79,.81,.853),vec3(.94,.965,.983),pool),intensity);
   }
-  outgoingLight+=vec3(1.,.018,.001)*tail*wet*(.12+pool)*(.19*lamps+stopping)+vec3(.24,.182,.098)*beam*lamps*(.4+noise);
+  // Keep the chassis grounded even at grazing angles where the ordinary
+  // planar shadow can intersect the camber or cut through a wet road.
+  vec2 edgeToCar=abs(vec2(side,behind)) - vec2(.64,1.81);
+  float occlusion=1.-smoothstep(-.06,.53,length(max(edgeToCar,vec2(0.))));
+  float underTire=1.-smoothstep(.068,.231,length(abs(vec2(side,behind))-vec2(.705,1.26)));
+  outgoingLight*=1.-.49*occlusion-.365*underTire;
+  float reflectionTrail=exp(-tailGap*tailGap*23.-abs(behind-2.95)*1.6)*smoothstep(1.94,2.4,behind);
+  float coloured=(tail*.78+reflectionTrail*.51)*(.67+.53*d+.32*noise);
+  outgoingLight+=vec3(1.,.023,.004)*coloured*wet*(.31+.64*pool)*(.205*lamps+stopping)+vec3(.24,.182,.098)*beam*lamps*(.4+noise);
   #include <opaque_fragment>`)
  }
  let terrain=new T.MeshLambertMaterial({map:grass})

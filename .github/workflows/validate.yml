@@ -25,6 +25,7 @@ jobs:
           node atmosphere-test.mjs
           node check.mjs
           node mirror-test.mjs
+          node atlas-test.mjs
       - name: Set up Chromium
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.56.1
@@ -44,11 +45,45 @@ jobs:
           path: qa/*.jpg
           if-no-files-found: warn
           retention-days: 5
+      - name: Prepare offline game and source packages
+        run: |
+          mkdir -p standalone/credits out
+          cp qa/Террикон.html standalone/Terrikon.html
+          cp game/dist/assets/{credits.txt,audio.txt,source.txt,*-license.txt} standalone/credits/
+          cp game/dist/lib/three-LICENSE.txt standalone/credits/
+          cp game/RELEASE.md standalone/README.txt
+          (cd standalone && zip -q -9 -X -r ../out/Terrikon-v10-game.zip .)
+          git archive --prefix=Terrikon-v10-source/ --format=zip -9 -o out/Terrikon-v10-source.zip HEAD:game
+          cd out
+          for z in *.zip; do unzip -tq "$z"; done
+          sha256sum *.zip | tee SHA256SUMS.txt
+          stat --printf='%n %s bytes\n' *.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Terrikon-game
-          path: qa/Террикон.html
-          retention-days: 5
+          name: Terrikon-packages
+          path: out/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Check touch controls and offline route export
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.56.1
+          export CHROMIUM="$(command -v google-chrome)"
+          export QA_DIR="$RUNNER_TEMP/phone/"
+          mkdir -p "$QA_DIR"
+          cd game
+          node pack.mjs "${QA_DIR}Террикон.html"
+          node mobile-test.cjs
   frames:
     needs: verify
     if: success()

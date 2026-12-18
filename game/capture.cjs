@@ -46,6 +46,22 @@ const out=process.env.QA_DIR||'./'
    fs.writeFileSync(out+opt.name+'.jpg',Buffer.from(image,'base64'))
    assert.deepEqual(errors,[])
   }
+  await p.evaluate(()=>{
+   const {game:g}=test,film=g.film
+   if(!film.supported)throw Error('Missing HDR path')
+   const saved=g.cfg.adaptive
+   g.cfg.adaptive=true
+   for(let i=0;i<60;i++)film.trackBudget(g,.05)
+   if(!(film.scale<1&&film.scene.width<g.canvas.width))throw Error('Resolution controller failed to reduce cost')
+   for(let i=0;i<420;i++)film.trackBudget(g,1/60)
+   if(Math.abs(film.scale-1)>.0001||film.scene.width!==g.canvas.width)throw Error('Resolution did not recover')
+   g.cfg.adaptive=saved
+   const grove=g.world.grove
+   const old=[...grove.batches]
+   grove.update(g.car.x,g.car.z,2,true)
+   if(old.length&&old.every(b=>!grove.batches.includes(b)))throw Error('Lost all reusable tree buffers')
+  })
+  console.log('Dynamic resolution and tree buffer reuse OK')
   assert.deepEqual(errors,[])
  }finally{await b.close()}
 })().catch(err=>{console.error(err);process.exit(1)})

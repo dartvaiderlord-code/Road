@@ -120,11 +120,25 @@ void main(){
   vec3 halo=lightBloom.rgb;
   col+=lightBloom.a*vec3(.132,.073,.034);
   col+=halo*mix(.085,.044,day);
-  float grey=dot(col,vec3(.2126,.7152,.0722));
-  vec3 sample4=texture2D(frame,st+pixel).rgb+texture2D(frame,st-pixel).rgb
-       +texture2D(frame,st+vec2(pixel.x,-pixel.y)).rgb+texture2D(frame,st+vec2(-pixel.x,pixel.y)).rgb;
-  vec3 detail=texture2D(frame,st).rgb-.25*sample4;
-  col+=clamp(detail,vec3(-.048),vec3(.048))*(.15-.073*shutter);
+  // Use the diagonal samples to find high-contrast subpixel edges.
+  // Filter finely along those edges, sharpen low-contrast textures only.
+  vec3 nw=texture2D(frame,st+vec2(-pixel.x,pixel.y)).rgb;
+  vec3 ne=texture2D(frame,st+pixel).rgb;
+  vec3 sw=texture2D(frame,st-pixel).rgb;
+  vec3 se=texture2D(frame,st+vec2(pixel.x,-pixel.y)).rgb;
+  vec3 weights=vec3(.2126,.7152,.0722);
+  vec4 Y=sqrt(max(vec4(.0),vec4(dot(nw,weights),dot(ne,weights),dot(sw,weights),dot(se,weights))));
+  float low=min(min(Y.x,Y.y),min(Y.z,Y.w)),high=max(max(Y.x,Y.y),max(Y.z,Y.w));
+  vec3 center=texture2D(frame,st).rgb;
+  float edge=smoothstep(.058,.21,(high-low)/(.31+high));
+  vec3 detail=center-.25*(nw+ne+sw+se);
+  col+=clamp(detail,vec3(-.043),vec3(.043))*(.17-.073*shutter)*(1.-edge);
+  if(edge>.05){
+   vec2 along=vec2(Y.x+Y.y-Y.z-Y.w,Y.x+Y.z-Y.y-Y.w);
+   vec2 stepUV=along*pixel*(.74/max(.031,max(abs(along.x),abs(along.y))));
+   vec3 resolve=.5*(texture2D(frame,st-stepUV).rgb+texture2D(frame,st+stepUV).rgb);
+   col+=clamp(resolve-center,vec3(-.25),vec3(.25))*(.39*edge);
+  }
   col*=1.-.165*pow(dot(st-.5,st-.5)*1.62,1.85);
  }
  float luminance=dot(col,vec3(.2126,.7152,.0722));

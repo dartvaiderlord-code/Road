@@ -62,6 +62,10 @@ function shapeSkyline(world){
     float highAir=smoothstep(-8.,${bank?'130.':'70.'},mistHeight);
     float rangeAir=${bank?'.86-.105*highAir+.118*ridgeDepth':'.78-.32*highAir'};
     float fadeAir=exp(-squall*squall*3.42-veil*veil*12.);
+    // Merge the foundations with the valley haze before the geometry
+    // meets the streamed terrain. Prevent a horizontal cut at short range.
+    fadeAir*=smoothstep(-3.,51.,mistHeight);
+    fadeAir*=1.-smoothstep(.59,.87,veil);
     gl_FragColor.rgb=mix(fogColor,gl_FragColor.rgb,(1.-rangeAir)*fadeAir);
    `)
   }
