@@ -1,0 +1,81 @@
+name: Terrikon offline build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Validate source and build offline game
+        working-directory: game
+        run: |
+          mkdir -p ../qa
+          for f in dist/*.js; do node --check "$f"; done
+          node pack.mjs "$GITHUB_WORKSPACE/qa/Террикон.html"
+          node atmosphere-test.mjs
+          node check.mjs
+          node mirror-test.mjs
+      - name: Set up Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.56.1
+          npx playwright install chromium --no-shell
+          echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+          echo "QA_DIR=$GITHUB_WORKSPACE/qa/" >> "$GITHUB_ENV"
+      - name: Render 15 seconds of engine and road audio
+        working-directory: game
+        run: node sound-test.cjs
+      - name: Test offline driving and render five views
+        working-directory: game
+        run: node capture.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview
+          path: qa/*.jpg
+          if-no-files-found: warn
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrikon-game
+          path: qa/Террикон.html
+          retention-days: 5
+  frames:
+    needs: verify
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: README.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: preview
+          path: qa
+      - name: Save actual in-game shots for visual review
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin refs/heads/quality-frames; then
+            git fetch --depth=1 origin refs/heads/quality-frames
+            git switch -c quality-frames FETCH_HEAD
+          else
+            git switch --orphan quality-frames
+          fi
+          mkdir -p "captures/$GITHUB_SHA"
+          cp qa/*.jpg "captures/$GITHUB_SHA/"
+          git add --sparse -f "captures/$GITHUB_SHA"
+          git commit -m "Render $GITHUB_SHA offline" || exit 0
+          git push origin HEAD:refs/heads/quality-frames
